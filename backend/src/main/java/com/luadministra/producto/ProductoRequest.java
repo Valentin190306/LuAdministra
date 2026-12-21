@@ -9,7 +9,7 @@ import org.eclipse.jdt.annotation.Nullable;
 public record ProductoRequest(
         @NotBlank String nombre,
         @NotNull @Positive Double precioVenta,
-        @Nullable @PositiveOrZero Double stockActual,
+        @Nullable @PositiveOrZero Double stockEnDeposito,
         @Nullable @PositiveOrZero Double stockMinimo,
         @Nullable Long categoriaId
 ) {}

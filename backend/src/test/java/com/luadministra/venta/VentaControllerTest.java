@@ -82,6 +82,32 @@ class VentaControllerTest {
     }
 
     @Test
+    void crear_conLineaNull_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(new VentaRequest(
+                LocalDate.of(2025, 6, 1),
+                java.util.Arrays.asList((LineaVentaRequest) null)));
+
+        mockMvc.perform(post("/api/ventas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conCantidadNegativa_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(new VentaRequest(
+                LocalDate.of(2025, 6, 1),
+                List.of(new LineaVentaRequest(1L, -2.0, null))));
+
+        mockMvc.perform(post("/api/ventas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
     void crear_retorna200() throws Exception {
         when(service.crear(any())).thenReturn(makeResponse());
 

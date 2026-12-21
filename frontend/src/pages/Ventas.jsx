@@ -215,7 +215,7 @@ export default function Ventas() {
                   <select value={l.productoId} onChange={(e) => updateLinea(i, 'productoId', e.target.value)}>
                     <option value="">Seleccionar...</option>
                     {ptList?.map((pt) => (
-                      <option key={pt.id} value={pt.id}>{pt.nombre} (stock: {pt.stockActual} u)</option>
+                      <option key={pt.id} value={pt.id}>{pt.nombre} (stock en depósito: {pt.stockEnDeposito} u)</option>
                     ))}
                   </select>
                 </FormField>

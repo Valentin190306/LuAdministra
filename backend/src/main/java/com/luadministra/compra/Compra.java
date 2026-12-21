@@ -14,6 +14,9 @@ public class Compra {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
     private MateriaPrima materiaPrima;
@@ -25,6 +28,10 @@ public class Compra {
     @NotNull
     @Column(nullable = false)
     private Double cantidad;
+
+    /** Unidades de esta compra que aun no fueron consumidas en produccion. */
+    @Column(name = "cantidad_restante")
+    private @Nullable Double cantidadRestante;
 
     @NotNull
     @Column(nullable = false)
@@ -46,6 +53,11 @@ public class Compra {
 
     public Double getCantidad() { return cantidad; }
     public void setCantidad(Double cantidad) { this.cantidad = cantidad; }
+
+    public Double getCantidadRestante() {
+        return cantidadRestante != null ? cantidadRestante : cantidad;
+    }
+    public void setCantidadRestante(@Nullable Double cantidadRestante) { this.cantidadRestante = cantidadRestante; }
 
     public Double getPrecio() { return precio; }
     public void setPrecio(Double precio) { this.precio = precio; }

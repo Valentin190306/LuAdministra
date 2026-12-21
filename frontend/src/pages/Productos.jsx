@@ -13,7 +13,7 @@ import Loading from '../components/ui/Loading';
 import { downloadCSV } from '../utils/csv';
 import styles from './Productos.module.css';
 
-const emptyForm = { nombre: '', precioVenta: '', stockActual: '', stockMinimo: '', categoriaId: '' };
+const emptyForm = { nombre: '', precioVenta: '', stockEnDeposito: '', stockMinimo: '', categoriaId: '' };
 
 export default function Productos() {
   const { notify } = useNotify();
@@ -55,7 +55,7 @@ export default function Productos() {
 
   const openEdit = useCallback((pt) => {
     setEditing(pt);
-    setForm({ nombre: pt.nombre, precioVenta: String(pt.precioVenta), stockActual: pt.stockActual ?? '', stockMinimo: pt.stockMinimo ?? '', categoriaId: pt.categoriaId ?? '' });
+    setForm({ nombre: pt.nombre, precioVenta: String(pt.precioVenta), stockEnDeposito: pt.stockEnDeposito ?? '', stockMinimo: pt.stockMinimo ?? '', categoriaId: pt.categoriaId ?? '' });
     setErrores({});
     setModalOpen(true);
   }, []);
@@ -65,7 +65,7 @@ export default function Productos() {
     if (!form.nombre?.trim()) e.nombre = 'Requerido';
     if (!form.precioVenta) e.precioVenta = 'Requerido';
     else if (Number(form.precioVenta) <= 0) e.precioVenta = 'Debe ser mayor a 0';
-    if (form.stockActual !== '' && Number(form.stockActual) < 0) e.stockActual = 'No puede ser negativo';
+    if (form.stockEnDeposito !== '' && Number(form.stockEnDeposito) < 0) e.stockEnDeposito = 'No puede ser negativo';
     if (form.stockMinimo !== '' && Number(form.stockMinimo) < 0) e.stockMinimo = 'No puede ser negativo';
     setErrores(e);
     return Object.keys(e).length === 0;
@@ -79,7 +79,7 @@ export default function Productos() {
       const body = {
         nombre: form.nombre.trim(),
         precioVenta: Number(form.precioVenta),
-        stockActual: form.stockActual === '' ? null : Number(form.stockActual),
+        stockEnDeposito: form.stockEnDeposito === '' ? null : Number(form.stockEnDeposito),
         stockMinimo: form.stockMinimo === '' ? null : Number(form.stockMinimo),
         categoriaId: form.categoriaId === '' ? null : Number(form.categoriaId),
       };
@@ -130,16 +130,13 @@ export default function Productos() {
       render: (r) => `$${r.precioVenta.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
     },
     {
-      key: 'stockActual',
+      key: 'stockEnDeposito',
       label: 'En Depósito',
-      render: (row) => {
-        const enDeposito = row.stockActual - (row.stockConsignado ?? 0);
-        return (
-          <span className={row.stockMinimo != null && enDeposito < row.stockMinimo ? styles.lowStock : undefined}>
-            {enDeposito}
-          </span>
-        );
-      },
+      render: (row) => (
+        <span className={row.stockMinimo != null && row.stockEnDeposito < row.stockMinimo ? styles.lowStock : undefined}>
+          {row.stockEnDeposito}
+        </span>
+      ),
     },
     {
       key: 'stockConsignado',
@@ -175,11 +172,7 @@ export default function Productos() {
         { key: 'nombre', label: 'Nombre' },
         { key: 'categoriaNombre', label: 'Categoría' },
         { key: 'precioVenta', label: 'Precio de Venta' },
-        {
-          key: 'enDeposito',
-          label: 'En Depósito',
-          value: (r) => r.stockActual - (r.stockConsignado ?? 0),
-        },
+        { key: 'stockEnDeposito', label: 'En Depósito' },
         { key: 'stockConsignado', label: 'Consignado' },
         { key: 'stockMinimo', label: 'Stock Mínimo' },
       ], 'productos.csv');
@@ -215,7 +208,7 @@ export default function Productos() {
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="nombre">Ordenar por nombre</option>
           <option value="precioVenta">Ordenar por precio</option>
-          <option value="stockActual">Ordenar por stock</option>
+          <option value="stockEnDeposito">Ordenar por stock en depósito</option>
         </select>
         <Button variant="ghost" onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}>
           {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
@@ -244,8 +237,8 @@ export default function Productos() {
               ))}
             </select>
           </FormField>
-          <FormField label={editing ? 'Stock Actual (override manual)' : 'Stock Inicial'} error={errores.stockActual}>
-            <input type="number" step="any" min="0" value={form.stockActual} onChange={(e) => { setForm({ ...form, stockActual: e.target.value }); setErrores((prev) => ({ ...prev, stockActual: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />
+          <FormField label={editing ? 'Stock en Depósito (override manual)' : 'Stock Inicial en Depósito'} error={errores.stockEnDeposito}>
+            <input type="number" step="any" min="0" value={form.stockEnDeposito} onChange={(e) => { setForm({ ...form, stockEnDeposito: e.target.value }); setErrores((prev) => ({ ...prev, stockEnDeposito: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />
           </FormField>
           <FormField label="Stock Mínimo (opcional)" error={errores.stockMinimo}>
             <input type="number" step="any" min="0" value={form.stockMinimo} onChange={(e) => { setForm({ ...form, stockMinimo: e.target.value }); setErrores((prev) => ({ ...prev, stockMinimo: undefined })); }} />

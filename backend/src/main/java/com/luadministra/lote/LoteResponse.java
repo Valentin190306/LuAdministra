@@ -9,6 +9,7 @@ public record LoteResponse(
         String productoNombre,
         LocalDate fecha,
         Double cantidadFabricada,
+        Double cantidadRestante,
         @Nullable Integer diasVigencia,
         @Nullable LocalDate fechaVencimiento
 ) {
@@ -21,6 +22,7 @@ public record LoteResponse(
         return new LoteResponse(
                 l.getId(), prodId, prodNombre, fecha,
                 l.getCantidadFabricada(),
+                l.getCantidadRestante(),
                 dv,
                 fecha != null && dv != null ? fecha.plusDays(dv) : null
         );

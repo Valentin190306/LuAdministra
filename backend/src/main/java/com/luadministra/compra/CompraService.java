@@ -17,6 +17,8 @@ import java.util.List;
 @Service
 public class CompraService {
 
+    private static final double EPSILON = 1e-9;
+
     private final CompraRepository compraRepository;
     private final MateriaPrimaRepository materiaPrimaRepository;
 
@@ -54,6 +56,10 @@ public class CompraService {
 
     @Transactional
     public CompraResponse crear(CompraRequest request) {
+        if (request == null || request.materiaPrimaId() == null || request.cantidad() == null
+                || !Double.isFinite(request.cantidad()) || request.cantidad() <= 0) {
+            throw new SolicitudInvalidaException("Compra incompleta o con cantidad inválida");
+        }
         MateriaPrima mp = materiaPrimaRepository.findById(request.materiaPrimaId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Materia prima no encontrada"));
 
@@ -61,12 +67,14 @@ public class CompraService {
         compra.setMateriaPrima(mp);
         compra.setFecha(request.fecha());
         compra.setCantidad(request.cantidad());
+        compra.setCantidadRestante(request.cantidad());
         compra.setPrecio(request.precio());
         compra.setLugar(request.lugar());
         compra.setUrl(request.url());
         compra.setPrecioMLReferencia(request.precioMLReferencia());
 
-        mp.setStockActual(mp.getStockActual() + request.cantidad());
+        double stock = mp.getStockActual() != null ? mp.getStockActual() : 0.0;
+        mp.setStockActual(stock + request.cantidad());
         materiaPrimaRepository.save(mp);
 
         return CompraResponse.fromEntity(compraRepository.save(compra));
@@ -77,12 +85,17 @@ public class CompraService {
         Compra compra = compraRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Compra no encontrada"));
         MateriaPrima mp = compra.getMateriaPrima();
-        if (mp.getStockActual() < compra.getCantidad()) {
-            throw new SolicitudInvalidaException("No se puede eliminar: la materia prima '" + mp.getNombre()
-                    + "' ya fue consumida (stock actual " + mp.getStockActual() + " < "
-                    + compra.getCantidad() + ")");
+        double cantidad = compra.getCantidad() != null ? compra.getCantidad() : 0.0;
+        double restante = compra.getCantidadRestante() != null ? compra.getCantidadRestante() : cantidad;
+        if (restante + EPSILON < cantidad) {
+            throw new SolicitudInvalidaException("No se puede eliminar: la compra ya fue consumida en producción");
         }
-        mp.setStockActual(mp.getStockActual() - compra.getCantidad());
+        double stock = mp.getStockActual() != null ? mp.getStockActual() : 0.0;
+        if (stock + EPSILON < cantidad) {
+            throw new SolicitudInvalidaException("No se puede eliminar: la materia prima '" + mp.getNombre()
+                    + "' ya fue consumida (stock actual " + stock + " < " + cantidad + ")");
+        }
+        mp.setStockActual(Math.max(0.0, stock - cantidad));
         materiaPrimaRepository.save(mp);
         compraRepository.delete(compra);
     }

@@ -2,6 +2,11 @@ package com.luadministra.lote;
 
 import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.SolicitudInvalidaException;
+import com.luadministra.exception.StockInsuficienteException;
+import com.luadministra.compra.CompraRepository;
+import com.luadministra.materiaprima.MateriaPrima;
+import com.luadministra.receta.Receta;
+import com.luadministra.receta.RecetaDetalle;
 import com.luadministra.materiaprima.MateriaPrimaRepository;
 import com.luadministra.producto.Producto;
 import com.luadministra.producto.ProductoRepository;
@@ -16,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,6 +43,9 @@ class LoteServiceTest {
 
     @Mock
     private MateriaPrimaRepository materiaPrimaRepository;
+
+    @Mock
+    private CompraRepository compraRepository;
 
     @InjectMocks
     private LoteService service;
@@ -116,6 +125,64 @@ class LoteServiceTest {
 
         assertEquals(1, result.content().size());
         assertEquals(LocalDate.of(2026, 1, 1), result.content().get(0).fecha());
+    }
+
+    @Test
+    void crear_recetaVacia_lanzaExcepcion() {
+        Producto pt = new Producto();
+        pt.setId(1L);
+        pt.setNombre("Jabón");
+        Receta receta = new Receta();
+        receta.setProducto(pt);
+        receta.setDetalles(new ArrayList<>());
+        when(productoRepository.findById(1L)).thenReturn(Optional.of(pt));
+        when(recetaRepository.findByProductoId(1L)).thenReturn(Optional.of(receta));
+
+        assertThrows(SolicitudInvalidaException.class,
+                () -> service.crear(new LoteRequest(1L, LocalDate.now(), 2.0, null)));
+        verify(loteRepository, never()).save(any());
+        verify(materiaPrimaRepository, never()).save(any());
+        verify(productoRepository, never()).save(any());
+    }
+
+    @Test
+    void crear_sinStockSuficiente_noModificaNada() {
+        Producto pt = new Producto();
+        pt.setId(1L);
+        pt.setNombre("Jabón");
+        pt.setStockActual(3.0);
+        MateriaPrima mp = new MateriaPrima();
+        mp.setId(10L);
+        mp.setNombre("Aceite");
+        mp.setStockActual(5.0);
+        RecetaDetalle detalle = new RecetaDetalle();
+        detalle.setMateriaPrima(mp);
+        detalle.setCantidad(2.0);
+        Receta receta = new Receta();
+        receta.setProducto(pt);
+        receta.getDetalles().add(detalle);
+        when(productoRepository.findById(1L)).thenReturn(Optional.of(pt));
+        when(recetaRepository.findByProductoId(1L)).thenReturn(Optional.of(receta));
+
+        assertThrows(StockInsuficienteException.class,
+                () -> service.crear(new LoteRequest(1L, LocalDate.now(), 3.0, null)));
+        assertEquals(5.0, mp.getStockActual());
+        assertEquals(3.0, pt.getStockActual());
+        verify(loteRepository, never()).save(any());
+        verify(materiaPrimaRepository, never()).save(any());
+        verify(productoRepository, never()).save(any());
+    }
+
+    @Test
+    void eliminar_conUnidadesConsignadas_lanzaExcepcion() {
+        Lote l = lote(1L, LocalDate.of(2026, 1, 1), null);
+        l.setCantidadRestante(5.0);
+        l.getProducto().setStockActual(15.0);
+        when(loteRepository.findById(1L)).thenReturn(Optional.of(l));
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.eliminar(1L));
+        verify(productoRepository, never()).save(any());
+        verify(loteRepository, never()).delete(any());
     }
 
     @Test

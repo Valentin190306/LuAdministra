@@ -1,6 +1,7 @@
 package com.luadministra.exception;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
@@ -56,6 +57,37 @@ class GlobalExceptionHandlerTest {
         assertNotNull(res.getBody());
         assertEquals("VALIDACION", res.getBody().tipo());
         assertEquals(400, res.getBody().codigo());
+    }
+
+    @Test
+    void handleConflictoConcurrencia_retorna409() {
+        ResponseEntity<ErrorResponse> res = handler.handleConflictoConcurrencia(
+                new OptimisticLockingFailureException("version changed"));
+
+        assertEquals(HttpStatus.CONFLICT, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertEquals("CONFLICTO_CONCURRENCIA", res.getBody().tipo());
+        assertEquals(409, res.getBody().codigo());
+    }
+
+    @Test
+    void handleConflictoConcurrencia_optimisticLockJpa_retorna409() {
+        ResponseEntity<ErrorResponse> res = handler.handleConflictoConcurrencia(
+                new jakarta.persistence.OptimisticLockException("version changed"));
+
+        assertEquals(HttpStatus.CONFLICT, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertEquals("CONFLICTO_CONCURRENCIA", res.getBody().tipo());
+    }
+
+    @Test
+    void handleConflictoConcurrencia_objectOptimisticLock_retorna409() {
+        ResponseEntity<ErrorResponse> res = handler.handleConflictoConcurrencia(
+                new org.springframework.orm.ObjectOptimisticLockingFailureException("Producto", 1L));
+
+        assertEquals(HttpStatus.CONFLICT, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertEquals("CONFLICTO_CONCURRENCIA", res.getBody().tipo());
     }
 
     @Test

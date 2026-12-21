@@ -68,6 +68,66 @@ class RendicionControllerTest {
     }
 
     @Test
+    void crear_conCantidadVendidaNegativa_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RendicionRequest(1L, List.of(new LineaRendicionRequest(1L, -5.0, 0.0)), 0.0, LocalDate.now()));
+
+        mockMvc.perform(post("/api/rendiciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conCantidadDevueltaNegativa_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RendicionRequest(1L, List.of(new LineaRendicionRequest(1L, 0.0, -2.0)), 0.0, LocalDate.now()));
+
+        mockMvc.perform(post("/api/rendiciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conCantidadVendidaNull_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RendicionRequest(1L, List.of(new LineaRendicionRequest(1L, null, 0.0)), 0.0, LocalDate.now()));
+
+        mockMvc.perform(post("/api/rendiciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conLineaNull_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RendicionRequest(1L, java.util.Arrays.asList((LineaRendicionRequest) null), 0.0, LocalDate.now()));
+
+        mockMvc.perform(post("/api/rendiciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conMontoNegativo_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RendicionRequest(1L, List.of(new LineaRendicionRequest(1L, 1.0, 0.0)), -10.0, LocalDate.now()));
+
+        mockMvc.perform(post("/api/rendiciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
     void crear_cuandoConsignacionNoExiste_retorna404() throws Exception {
         when(service.crear(any())).thenThrow(new RecursoNoEncontradoException("no encontrado"));
 

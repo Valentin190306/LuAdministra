@@ -8,5 +8,5 @@ import java.util.List;
 
 public record VentaRequest(
         @NotNull LocalDate fecha,
-        @NotEmpty @NotNull List<@Valid LineaVentaRequest> lineas
+        @NotEmpty @NotNull List<@NotNull @Valid LineaVentaRequest> lineas
 ) {}

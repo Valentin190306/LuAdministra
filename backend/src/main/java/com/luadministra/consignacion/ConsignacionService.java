@@ -6,8 +6,10 @@ import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.exception.StockInsuficienteException;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.producto.Producto;
 import com.luadministra.producto.ProductoRepository;
+import com.luadministra.rendicion.LineaRendicion;
 import com.luadministra.rendicion.Rendicion;
 import com.luadministra.rendicion.RendicionRepository;
 import org.springframework.data.domain.Page;
@@ -22,24 +24,29 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 @Service
 public class ConsignacionService {
+
+    private static final double EPSILON = 1e-9;
 
     private final ConsignacionRepository repository;
     private final ConsignatarioRepository consignatarioRepository;
     private final ProductoRepository productoRepository;
     private final RendicionRepository rendicionRepository;
+    private final LoteStockService loteStockService;
 
     public ConsignacionService(ConsignacionRepository repository,
                                ConsignatarioRepository consignatarioRepository,
                                ProductoRepository productoRepository,
-                               RendicionRepository rendicionRepository) {
+                               RendicionRepository rendicionRepository,
+                               LoteStockService loteStockService) {
         this.repository = repository;
         this.consignatarioRepository = consignatarioRepository;
         this.productoRepository = productoRepository;
         this.rendicionRepository = rendicionRepository;
+        this.loteStockService = loteStockService;
     }
 
     @Transactional(readOnly = true)
@@ -79,6 +86,10 @@ public class ConsignacionService {
 
     @Transactional
     public ConsignacionResponse crear(ConsignacionRequest request) {
+        if (request == null || request.consignatarioId() == null || request.fecha() == null
+                || request.productos() == null || request.productos().isEmpty()) {
+            throw new SolicitudInvalidaException("Consignación incompleta");
+        }
         Consignatario consignatario = consignatarioRepository.findById(request.consignatarioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Consignatario no encontrado"));
 
@@ -91,17 +102,16 @@ public class ConsignacionService {
         List<LineaConsignacion> lineas = new ArrayList<>();
 
         for (var prodReq : request.productos()) {
-            if (prodReq.cantidad() <= 0) {
+            if (prodReq == null || prodReq.productoId() == null || prodReq.cantidad() == null) {
+                throw new SolicitudInvalidaException("Línea de consignación incompleta");
+            }
+            if (!Double.isFinite(prodReq.cantidad()) || prodReq.cantidad() <= 0) {
                 throw new SolicitudInvalidaException("La cantidad debe ser positiva");
             }
             Producto producto = productosPorId.computeIfAbsent(prodReq.productoId(),
                     id -> productoRepository.findById(id)
                             .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado")));
-            cantidadPorProducto.merge(prodReq.productoId(), prodReq.cantidad(),
-                    (cantidadActual, cantidadNueva) -> Double.sum(
-                            cantidadActual != null ? cantidadActual : 0.0,
-                            cantidadNueva != null ? cantidadNueva : 0.0
-                    ));
+            cantidadPorProducto.merge(prodReq.productoId(), prodReq.cantidad(), Double::sum);
 
             LineaConsignacion linea = new LineaConsignacion();
             linea.setConsignacion(consignacion);
@@ -111,17 +121,18 @@ public class ConsignacionService {
             lineas.add(linea);
         }
 
+        // Modelo DEPOSITO: consignar saca unidades del deposito del producto.
         for (var entry : cantidadPorProducto.entrySet()) {
             Producto producto = productosPorId.get(entry.getKey());
-            double yaConsignado = repository.findLineasByProductoIdAndEstadoNot(entry.getKey(), EstadoConsignacion.RENDIDO_TOTAL)
-                    .stream()
-                    .mapToDouble(lc -> lc != null && lc.getCantidad() != null ? lc.getCantidad() : 0.0)
-                    .sum();
-            double disponible = producto.getStockActual() - yaConsignado;
-            if (entry.getValue() > disponible) {
+            double cantidad = entry.getValue();
+            double disponible = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
+            if (cantidad > disponible + EPSILON) {
                 throw new StockInsuficienteException("Stock insuficiente de " + producto.getNombre()
-                        + " (disponible: " + Math.max(disponible, 0) + ")");
+                        + " (depósito disponible: " + Math.max(disponible, 0.0) + ")");
             }
+            producto.setStockActual(Math.max(0.0, disponible - cantidad));
+            productoRepository.save(producto);
+            loteStockService.consumir(producto, cantidad);
         }
 
         consignacion.setLineas(lineas);
@@ -133,10 +144,36 @@ public class ConsignacionService {
         Consignacion consignacion = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Consignacion no encontrada"));
         long rendiciones = rendicionRepository.countByConsignacionId(id);
-        if (rendiciones > 0) {
-            throw new SolicitudInvalidaException("No se puede eliminar: la consignación tiene " + rendiciones
-                    + " rendicion(es)");
+        if (consignacion.getEstado() != EstadoConsignacion.PENDIENTE || rendiciones > 0) {
+            throw new SolicitudInvalidaException("No se puede eliminar: solo se pueden eliminar consignaciones pendientes sin rendiciones ("
+                    + rendiciones + " rendicion(es))");
         }
+
+        // Al eliminar una consignacion pendiente, solo vuelve al deposito el pendiente real.
+        Map<Long, Producto> productos = new HashMap<>();
+        Map<Long, Double> cantidades = new LinkedHashMap<>();
+        Map<Long, Double> rendidoVacio = Map.of();
+        for (LineaConsignacion linea : consignacion.getLineas()) {
+            if (linea.getProducto() == null || linea.getCantidad() == null) {
+                continue;
+            }
+            double pendiente = ConsignadoUtils.pendiente(linea, rendidoVacio);
+            if (pendiente <= EPSILON) {
+                continue;
+            }
+            Producto producto = linea.getProducto();
+            productos.putIfAbsent(producto.getId(), producto);
+            cantidades.merge(producto.getId(), pendiente, Double::sum);
+        }
+        for (var entry : cantidades.entrySet()) {
+            Producto producto = productos.get(entry.getKey());
+            double cantidad = entry.getValue();
+            double stock = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
+            producto.setStockActual(stock + cantidad);
+            productoRepository.save(producto);
+            loteStockService.restaurar(producto, cantidad);
+        }
+
         repository.delete(consignacion);
     }
 
@@ -147,41 +184,72 @@ public class ConsignacionService {
         }
 
         List<Consignacion> activos = repository.findActivosByConsignatarioId(consignatarioId);
+        Map<Long, Double> consignadoPorProducto = new LinkedHashMap<>();
+        Map<Long, String> nombrePorProducto = new HashMap<>();
+        List<LineaConsignacion> lineasActivas = new ArrayList<>();
+        for (Consignacion c : activos) {
+            for (LineaConsignacion lc : c.getLineas()) {
+                if (lc.getProducto() == null || lc.getProducto().getId() == null) {
+                    continue;
+                }
+                Long productoId = lc.getProducto().getId();
+                double cantidad = lc.getCantidad() != null ? lc.getCantidad() : 0.0;
+                consignadoPorProducto.merge(productoId, cantidad, Double::sum);
+                nombrePorProducto.putIfAbsent(productoId, lc.getProducto().getNombre());
+                lineasActivas.add(lc);
+            }
+        }
 
-        Map<Long, Double> consignadoPorProducto = activos.stream()
-                .flatMap(c -> c.getLineas().stream())
-                .collect(Collectors.groupingBy(
-                        lc -> lc.getProducto().getId(),
-                        Collectors.summingDouble(lc -> lc.getCantidad() != null ? lc.getCantidad() : 0.0)
-                ));
+        List<Long> consignacionIds = activos.stream().map(Consignacion::getId).filter(Objects::nonNull).toList();
+        List<Rendicion> rendiciones = consignacionIds.isEmpty()
+                ? List.of()
+                : rendicionRepository.findByConsignacionIdIn(consignacionIds);
 
-        List<Long> consignacionIds = activos.stream().map(c -> c.getId()).toList();
-        Map<Long, List<Rendicion>> rendicionesPorConsignacion = rendicionRepository.findByConsignacionIdIn(consignacionIds)
-                .stream()
-                .collect(Collectors.groupingBy(r -> r.getConsignacion().getId()));
+        Map<Long, Double> rendidoPorLinea = ConsignadoUtils.rendidoPorLinea(rendiciones);
+        Map<Long, Double> vendidaPorProducto = new HashMap<>();
+        Map<Long, Double> devueltaPorProducto = new HashMap<>();
+        Map<Long, Double> rendidaPorProducto = new HashMap<>();
+        for (Rendicion rendicion : rendiciones) {
+            if (rendicion == null || rendicion.getLineas() == null) continue;
+            for (LineaRendicion lr : rendicion.getLineas()) {
+                if (lr == null || lr.getLineaConsignacion() == null
+                        || lr.getLineaConsignacion().getProducto() == null
+                        || lr.getLineaConsignacion().getProducto().getId() == null) {
+                    continue;
+                }
+                Long productoId = lr.getLineaConsignacion().getProducto().getId();
+                double vendida = lr.getCantidadVendida() != null ? lr.getCantidadVendida() : 0.0;
+                double devuelta = lr.getCantidadDevuelta() != null ? lr.getCantidadDevuelta() : 0.0;
+                vendidaPorProducto.merge(productoId, vendida, Double::sum);
+                devueltaPorProducto.merge(productoId, devuelta, Double::sum);
+                rendidaPorProducto.merge(productoId, vendida + devuelta, Double::sum);
+            }
+        }
 
-        Map<Long, Double> rendidoPorProducto = activos.stream()
-                .flatMap(c -> rendicionesPorConsignacion.getOrDefault(c.getId(), List.of()).stream())
-                .flatMap(r -> r.getLineas().stream())
-                .collect(Collectors.groupingBy(
-                        lr -> lr.getLineaConsignacion().getProducto().getId(),
-                        Collectors.summingDouble(lr -> lr.getCantidadVendida() + lr.getCantidadDevuelta())
-                ));
+        Map<Long, Double> pendientePorProducto = new HashMap<>();
+        for (LineaConsignacion lc : lineasActivas) {
+            Long productoId = lc.getProducto().getId();
+            pendientePorProducto.merge(productoId, ConsignadoUtils.pendiente(lc, rendidoPorLinea), Double::sum);
+        }
 
         List<StockConsignadoResponse> result = new ArrayList<>();
         for (var entry : consignadoPorProducto.entrySet()) {
             Long pId = entry.getKey();
-            Double consignado = entry.getValue();
-            Double rendido = rendidoPorProducto.getOrDefault(pId, 0.0);
-            String nombre = activos.stream()
-                    .flatMap(c -> c.getLineas().stream())
-                    .filter(lc -> lc.getProducto().getId().equals(pId))
-                    .findFirst()
-                    .map(lc -> lc.getProducto().getNombre())
-                    .orElse("");
-            result.add(new StockConsignadoResponse(pId, nombre, consignado, rendido, consignado - rendido));
+            double consignado = entry.getValue();
+            double vendida = vendidaPorProducto.getOrDefault(pId, 0.0);
+            double devuelta = devueltaPorProducto.getOrDefault(pId, 0.0);
+            double rendida = rendidaPorProducto.getOrDefault(pId, 0.0);
+            double pendiente = pendientePorProducto.getOrDefault(pId, 0.0);
+            result.add(new StockConsignadoResponse(
+                    pId,
+                    nombrePorProducto.getOrDefault(pId, ""),
+                    consignado,
+                    vendida,
+                    devuelta,
+                    rendida,
+                    Math.max(0.0, pendiente)
+            ));
         }
-
         return result;
     }
 }

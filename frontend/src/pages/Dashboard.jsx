@@ -74,7 +74,7 @@ export default function Dashboard() {
             <div key={pt.id} className={styles.alert}>
               <span className={styles.alertType}>PT</span>
               <span>{pt.nombre}</span>
-              <span className={styles.alertStock}>{pt.stockActual - (pt.stockConsignado ?? 0)} u (depósito)</span>
+              <span className={styles.alertStock}>{pt.stockEnDeposito} u (depósito)</span>
               <span className={styles.alertMin}>(mín: {pt.stockMinimo})</span>
             </div>
           ))}
@@ -136,18 +136,15 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody>
-              {productos.map((pt) => {
-                const enDeposito = pt.stockActual - (pt.stockConsignado ?? 0);
-                return (
-                <tr key={pt.id} className={pt.stockMinimo !== null && pt.stockMinimo !== undefined && enDeposito < pt.stockMinimo ? styles.lowStockRow : undefined}>
+              {productos.map((pt) => (
+                <tr key={pt.id} className={pt.stockMinimo !== null && pt.stockMinimo !== undefined && pt.stockEnDeposito < pt.stockMinimo ? styles.lowStockRow : undefined}>
                   <td>{pt.nombre}</td>
-                  <td>{enDeposito}</td>
+                  <td>{pt.stockEnDeposito}</td>
                   <td>{pt.stockConsignado ?? 0}</td>
                   <td>${pt.precioVenta.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
                   <td>{pt.stockMinimo ?? '—'}</td>
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
           </div>

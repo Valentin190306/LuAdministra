@@ -3,6 +3,7 @@ package com.luadministra.venta;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.exception.StockInsuficienteException;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.producto.Producto;
 import com.luadministra.producto.ProductoRepository;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,9 @@ class VentaServiceTest {
 
     @Mock
     private ProductoRepository productoRepository;
+
+    @Mock
+    private LoteStockService loteStockService;
 
     @InjectMocks
     private VentaService service;

@@ -98,11 +98,7 @@ export async function exportLibroCompleto() {
         { key: 'nombre', label: 'Nombre' },
         { key: 'categoriaNombre', label: 'Categoría' },
         { key: 'precioVenta', label: 'Precio de Venta' },
-        {
-          key: 'enDeposito',
-          label: 'En Depósito',
-          value: (p) => p.stockActual - (p.stockConsignado ?? 0),
-        },
+        { key: 'stockEnDeposito', label: 'En Depósito' },
         { key: 'stockConsignado', label: 'Consignado' },
         { key: 'stockMinimo', label: 'Stock Mínimo' },
       ],

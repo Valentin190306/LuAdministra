@@ -10,7 +10,9 @@ import com.luadministra.producto.ProductoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -39,6 +41,7 @@ public class RecetaService {
 
     @Transactional
     public RecetaResponse guardar(RecetaRequest request) {
+        validarRequest(request);
         Producto producto = productoRepository.findById(request.productoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado"));
 
@@ -47,31 +50,55 @@ public class RecetaService {
         receta.setNotas(request.notas());
 
         if (receta.getDetalles() != null) receta.getDetalles().clear();
-        request.detalles().forEach(d -> {
-            MateriaPrima mp = materiaPrimaRepository.findById(d.materiaPrimaId())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Materia prima no encontrada"));
-            RecetaDetalle detalle = new RecetaDetalle();
-            detalle.setReceta(receta);
-            detalle.setMateriaPrima(mp);
-            detalle.setCantidad(d.cantidad());
-            receta.getDetalles().add(detalle);
-        });
+        agregarDetalles(receta, request.detalles());
 
         return RecetaResponse.fromEntity(repository.save(receta));
     }
 
     @Transactional
     public RecetaResponse actualizar(Long id, RecetaRequest request) {
+        if (request == null || request.productoId() == null) {
+            throw new SolicitudInvalidaException("Receta incompleta");
+        }
         Receta receta = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Receta no encontrada"));
 
         if (!receta.getProducto().getId().equals(request.productoId())) {
             throw new SolicitudInvalidaException("El producto no coincide con la receta");
         }
+        validarRequest(request);
         receta.setNotas(request.notas());
 
         receta.getDetalles().clear();
-        request.detalles().forEach(d -> {
+        agregarDetalles(receta, request.detalles());
+
+        return RecetaResponse.fromEntity(repository.save(receta));
+    }
+
+    private void validarRequest(RecetaRequest request) {
+        if (request == null || request.productoId() == null) {
+            throw new SolicitudInvalidaException("Receta incompleta");
+        }
+        if (request.detalles() == null || request.detalles().isEmpty()) {
+            throw new SolicitudInvalidaException("La receta debe tener al menos un ingrediente");
+        }
+        Set<Long> materiasVistas = new HashSet<>();
+        for (RecetaDetalleRequest detalle : request.detalles()) {
+            if (detalle == null || detalle.materiaPrimaId() == null) {
+                throw new SolicitudInvalidaException("Detalle de receta incompleto");
+            }
+            Double cantidad = detalle.cantidad();
+            if (cantidad == null || !Double.isFinite(cantidad) || cantidad <= 0) {
+                throw new SolicitudInvalidaException("La cantidad de cada ingrediente debe ser mayor a 0");
+            }
+            if (!materiasVistas.add(detalle.materiaPrimaId())) {
+                throw new SolicitudInvalidaException("La receta contiene una materia prima duplicada");
+            }
+        }
+    }
+
+    private void agregarDetalles(Receta receta, List<RecetaDetalleRequest> detalles) {
+        for (RecetaDetalleRequest d : detalles) {
             MateriaPrima mp = materiaPrimaRepository.findById(d.materiaPrimaId())
                     .orElseThrow(() -> new RecursoNoEncontradoException("Materia prima no encontrada"));
             RecetaDetalle detalle = new RecetaDetalle();
@@ -79,9 +106,7 @@ public class RecetaService {
             detalle.setMateriaPrima(mp);
             detalle.setCantidad(d.cantidad());
             receta.getDetalles().add(detalle);
-        });
-
-        return RecetaResponse.fromEntity(repository.save(receta));
+        }
     }
 
     public List<RecetaResponse> obtenerTodas() {

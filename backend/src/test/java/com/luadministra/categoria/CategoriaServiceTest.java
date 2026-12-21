@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -48,6 +49,84 @@ class CategoriaServiceTest {
     void obtener_cuandoNoExiste_lanzaExcepcion() {
         when(repository.findById(99L)).thenReturn(java.util.Optional.empty());
         assertThrows(com.luadministra.exception.RecursoNoEncontradoException.class, () -> service.obtener(99L));
+    }
+
+    @Test
+    void crear_conPadreDeOtroTipo_lanzaExcepcion() {
+        Categoria padre = new Categoria();
+        padre.setId(2L);
+        padre.setTipo(TipoCategoria.PRODUCTO);
+        when(repository.findById(2L)).thenReturn(Optional.of(padre));
+
+        assertThrows(com.luadministra.exception.SolicitudInvalidaException.class,
+                () -> service.crear(new CategoriaRequest("Hija", 2L, TipoCategoria.MATERIA_PRIMA)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void actualizar_autoPadre_lanzaExcepcion() {
+        Categoria existente = new Categoria();
+        existente.setId(1L);
+        existente.setTipo(TipoCategoria.PRODUCTO);
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+
+        assertThrows(com.luadministra.exception.SolicitudInvalidaException.class,
+                () -> service.actualizar(1L, new CategoriaRequest("Ciclo", 1L, TipoCategoria.PRODUCTO)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void actualizar_cicloIndirecto_lanzaExcepcion() {
+        Categoria existente = new Categoria();
+        existente.setId(1L);
+        existente.setTipo(TipoCategoria.PRODUCTO);
+        Categoria padre = new Categoria();
+        padre.setId(2L);
+        padre.setTipo(TipoCategoria.PRODUCTO);
+        Categoria abuelo = new Categoria();
+        abuelo.setId(3L);
+        abuelo.setTipo(TipoCategoria.PRODUCTO);
+        padre.setCategoriaPadre(abuelo);
+        abuelo.setCategoriaPadre(existente);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.findById(2L)).thenReturn(Optional.of(padre));
+
+        assertThrows(com.luadministra.exception.SolicitudInvalidaException.class,
+                () -> service.actualizar(1L, new CategoriaRequest("Ciclo", 2L, TipoCategoria.PRODUCTO)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void actualizar_cambioDeTipoConDependientes_lanzaExcepcion() {
+        Categoria existente = new Categoria();
+        existente.setId(1L);
+        existente.setTipo(TipoCategoria.PRODUCTO);
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.findByCategoriaPadreId(1L)).thenReturn(List.of(new Categoria()));
+
+        assertThrows(com.luadministra.exception.SolicitudInvalidaException.class,
+                () -> service.actualizar(1L, new CategoriaRequest("Cambio", null, TipoCategoria.MATERIA_PRIMA)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void actualizar_cambioDeTipoSinDependientes_permite() {
+        Categoria existente = new Categoria();
+        existente.setId(1L);
+        existente.setNombre("Vieja");
+        existente.setTipo(TipoCategoria.PRODUCTO);
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.findByCategoriaPadreId(1L)).thenReturn(List.of());
+        when(materiaPrimaRepository.findByCategoriaId(1L)).thenReturn(List.of());
+        when(productoRepository.findByCategoriaId(1L)).thenReturn(List.of());
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        CategoriaResponse result = service.actualizar(1L,
+                new CategoriaRequest("Nueva", null, TipoCategoria.MATERIA_PRIMA));
+
+        assertEquals(TipoCategoria.MATERIA_PRIMA, result.tipo());
+        assertEquals("Nueva", result.nombre());
     }
 
     @Test

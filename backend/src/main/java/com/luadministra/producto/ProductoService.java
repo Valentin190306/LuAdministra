@@ -2,12 +2,15 @@ package com.luadministra.producto;
 
 import com.luadministra.categoria.CategoriaRepository;
 import com.luadministra.consignacion.ConsignacionRepository;
+import com.luadministra.consignacion.ConsignadoUtils;
 import com.luadministra.consignacion.EstadoConsignacion;
+import com.luadministra.consignacion.LineaConsignacion;
 import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.lote.LoteRepository;
-import com.luadministra.receta.RecetaDetalleRepository;
+import com.luadministra.receta.RecetaRepository;
+import com.luadministra.rendicion.RendicionRepository;
 import com.luadministra.venta.VentaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -17,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,22 +29,36 @@ public class ProductoService {
     private final ProductoRepository repository;
     private final CategoriaRepository categoriaRepository;
     private final ConsignacionRepository consignacionRepository;
-    private final RecetaDetalleRepository recetaDetalleRepository;
+    private final RecetaRepository recetaRepository;
     private final LoteRepository loteRepository;
     private final VentaRepository ventaRepository;
+    private final RendicionRepository rendicionRepository;
 
     public ProductoService(ProductoRepository repository,
                            CategoriaRepository categoriaRepository,
                            ConsignacionRepository consignacionRepository,
-                           RecetaDetalleRepository recetaDetalleRepository,
+                           RecetaRepository recetaRepository,
                            LoteRepository loteRepository,
-                           VentaRepository ventaRepository) {
+                           VentaRepository ventaRepository,
+                           RendicionRepository rendicionRepository) {
         this.repository = repository;
         this.categoriaRepository = categoriaRepository;
         this.consignacionRepository = consignacionRepository;
-        this.recetaDetalleRepository = recetaDetalleRepository;
+        this.recetaRepository = recetaRepository;
         this.loteRepository = loteRepository;
         this.ventaRepository = ventaRepository;
+        this.rendicionRepository = rendicionRepository;
+    }
+
+    private String mapearSortBy(String sortBy) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return "nombre";
+        }
+        // El contrato expone stockEnDeposito; la columna persistida sigue siendo stockActual.
+        if ("stockEnDeposito".equals(sortBy)) {
+            return "stockActual";
+        }
+        return sortBy;
     }
 
     public List<ProductoResponse> listar(String nombre, Long categoriaId, String sortBy, String sortDir) {
@@ -49,7 +67,7 @@ public class ProductoService {
                 .and(ProductoSpecification.categoriaIdEquals(categoriaId));
 
         Sort sort = Sort.by(sortDir != null && sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC,
-                sortBy != null ? sortBy : "nombre");
+                mapearSortBy(sortBy));
 
         return repository.findAll(spec, sort).stream()
                 .map(p -> ProductoResponse.fromEntity(p, calcularStockConsignado(p.getId())))
@@ -62,7 +80,7 @@ public class ProductoService {
                 .and(ProductoSpecification.categoriaIdEquals(categoriaId));
 
         Sort sort = Sort.by(sortDir != null && sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC,
-                sortBy != null ? sortBy : "nombre");
+                mapearSortBy(sortBy));
 
         Page<Producto> result = repository.findAll(spec, PageRequest.of(page, size, sort));
         List<ProductoResponse> content = result.getContent().stream()
@@ -80,11 +98,11 @@ public class ProductoService {
     @Transactional
     public ProductoResponse crear(ProductoRequest request) {
         Producto p = new Producto();
-        Double stockActual = request.stockActual();
+        Double stockEnDeposito = request.stockEnDeposito();
         p.setNombre(request.nombre());
         p.setPrecioVenta(request.precioVenta());
         p.setStockMinimo(request.stockMinimo());
-        p.setStockActual(stockActual != null ? stockActual : 0.0);
+        p.setStockActual(stockEnDeposito != null ? stockEnDeposito : 0.0);
 
         if (request.categoriaId() != null) {
             p.setCategoria(categoriaRepository.findById(request.categoriaId())
@@ -100,8 +118,10 @@ public class ProductoService {
         existente.setNombre(request.nombre());
         existente.setPrecioVenta(request.precioVenta());
         existente.setStockMinimo(request.stockMinimo());
-        if (request.stockActual() != null) {
-            existente.setStockActual(request.stockActual());
+        // En el modelo DEPOSITO el override manual fija unidades fisicas en deposito.
+        // No se compara contra lo consignado porque stockActual ya excluye lo consignado.
+        if (request.stockEnDeposito() != null) {
+            existente.setStockActual(request.stockEnDeposito());
         }
         if (request.categoriaId() != null) {
             existente.setCategoria(categoriaRepository.findById(request.categoriaId())
@@ -109,12 +129,13 @@ public class ProductoService {
         } else {
             existente.setCategoria(null);
         }
-        return ProductoResponse.fromEntity(repository.save(existente));
+        Producto saved = repository.save(existente);
+        return ProductoResponse.fromEntity(saved, calcularStockConsignado(saved.getId()));
     }
 
     @Transactional
     public void eliminar(Long id) {
-        long recetas = recetaDetalleRepository.countRecetasByProductoId(id);
+        long recetas = recetaRepository.countByProductoId(id);
         long lotes = loteRepository.countByProductoId(id);
         long ventas = ventaRepository.countLineasByProductoId(id);
         long consignaciones = consignacionRepository.countLineasByProductoId(id);
@@ -126,11 +147,26 @@ public class ProductoService {
         repository.deleteById(id);
     }
 
+    /**
+     * Stock consignado pendiente del producto, sumando el pendiente real de cada
+     * linea activa (cantidad - vendida - devuelta), no la cantidad original.
+     */
     public Double calcularStockConsignado(Long productoId) {
-        List<com.luadministra.consignacion.LineaConsignacion> activas = consignacionRepository
+        List<LineaConsignacion> lineas = consignacionRepository
                 .findLineasByProductoIdAndEstadoNot(productoId, EstadoConsignacion.RENDIDO_TOTAL);
-        return activas.stream()
-                .mapToDouble(lc -> lc.getCantidad())
+        if (lineas == null || lineas.isEmpty()) {
+            return 0.0;
+        }
+        List<Long> consignacionIds = lineas.stream()
+                .map(lc -> lc.getConsignacion() != null ? lc.getConsignacion().getId() : null)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Double> rendidoPorLinea = consignacionIds.isEmpty()
+                ? Map.of()
+                : ConsignadoUtils.rendidoPorLinea(rendicionRepository.findByConsignacionIdIn(consignacionIds));
+        return lineas.stream()
+                .mapToDouble(lc -> ConsignadoUtils.pendiente(lc, rendidoPorLinea))
                 .sum();
     }
 }

@@ -77,6 +77,30 @@ class RecetaServiceTest {
     }
 
     @Test
+    void guardar_recetaVacia_lanzaExcepcion() {
+        RecetaRequest request = new RecetaRequest(1L, List.of(), null);
+        assertThrows(SolicitudInvalidaException.class, () -> service.guardar(request));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void guardar_cantidadCeroONegativa_lanzaExcepcion() {
+        assertThrows(SolicitudInvalidaException.class, () -> service.guardar(
+                new RecetaRequest(1L, List.of(new RecetaDetalleRequest(10L, 0.0)), null)));
+        assertThrows(SolicitudInvalidaException.class, () -> service.guardar(
+                new RecetaRequest(1L, List.of(new RecetaDetalleRequest(10L, -2.0)), null)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void guardar_materiaPrimaDuplicada_lanzaExcepcion() {
+        RecetaRequest request = new RecetaRequest(1L,
+                List.of(new RecetaDetalleRequest(10L, 50.0), new RecetaDetalleRequest(10L, 20.0)), null);
+        assertThrows(SolicitudInvalidaException.class, () -> service.guardar(request));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void obtenerPorProducto_cuandoExiste_retorna() {
         Producto pt = new Producto();
         pt.setId(1L);

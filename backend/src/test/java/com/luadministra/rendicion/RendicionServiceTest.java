@@ -7,6 +7,7 @@ import com.luadministra.consignacion.EstadoConsignacion;
 import com.luadministra.consignacion.LineaConsignacion;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.producto.Producto;
 import com.luadministra.producto.ProductoRepository;
 import com.luadministra.venta.LineaVentaRequest;
@@ -44,6 +45,9 @@ class RendicionServiceTest {
 
     @Mock
     private VentaService ventaService;
+
+    @Mock
+    private LoteStockService loteStockService;
 
     @InjectMocks
     private RendicionService service;
@@ -143,6 +147,86 @@ class RendicionServiceTest {
         RendicionRequest request = new RendicionRequest(1L,
                 List.of(new LineaRendicionRequest(1L, 6.0, 0.0)), 100.0, LocalDate.now());
         assertThrows(SolicitudInvalidaException.class, () -> service.crear(request));
+    }
+
+    @Test
+    void crear_lineasDuplicadasSuperanDisponible_lanzaExcepcion() {
+        Producto pt = producto(1L, "Jabón", 0.0);
+        Consignacion d = new Consignacion();
+        d.setId(1L);
+        d.getLineas().add(lineaConsignacion(1L, d, pt, 10.0));
+
+        when(consignacionRepository.findById(1L)).thenReturn(Optional.of(d));
+        when(rendicionRepository.findByConsignacionId(1L)).thenReturn(List.of());
+
+        RendicionRequest request = new RendicionRequest(1L,
+                List.of(new LineaRendicionRequest(1L, 6.0, 0.0),
+                        new LineaRendicionRequest(1L, 6.0, 0.0)), 0.0, LocalDate.now());
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.crear(request));
+        verify(rendicionRepository, never()).save(any());
+        verify(consignacionRepository, never()).save(any());
+    }
+
+    @Test
+    void crear_lineasDuplicadasConDevolucionSuperanDisponible_lanzaExcepcion() {
+        Producto pt = producto(1L, "Jabón", 0.0);
+        Consignacion d = new Consignacion();
+        d.setId(1L);
+        d.getLineas().add(lineaConsignacion(1L, d, pt, 10.0));
+
+        when(consignacionRepository.findById(1L)).thenReturn(Optional.of(d));
+        when(rendicionRepository.findByConsignacionId(1L)).thenReturn(List.of());
+
+        RendicionRequest request = new RendicionRequest(1L,
+                List.of(new LineaRendicionRequest(1L, 0.0, 6.0),
+                        new LineaRendicionRequest(1L, 6.0, 0.0)), 0.0, LocalDate.now());
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.crear(request));
+        verify(productoRepository, never()).save(any());
+    }
+
+    @Test
+    void crear_lineasDuplicadasEnCero_lanzaExcepcion() {
+        Producto pt = producto(1L, "Jabón", 0.0);
+        Consignacion d = new Consignacion();
+        d.setId(1L);
+        d.getLineas().add(lineaConsignacion(1L, d, pt, 10.0));
+
+        when(consignacionRepository.findById(1L)).thenReturn(Optional.of(d));
+
+        RendicionRequest request = new RendicionRequest(1L,
+                List.of(new LineaRendicionRequest(1L, 0.0, 0.0),
+                        new LineaRendicionRequest(1L, 0.0, 0.0)), 0.0, LocalDate.now());
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.crear(request));
+        verify(rendicionRepository, never()).save(any());
+    }
+
+    @Test
+    void crear_lineasDuplicadasValidas_acumulaYDejaParcial() {
+        Producto pt = producto(1L, "Jabón", 0.0);
+        Consignacion d = new Consignacion();
+        d.setId(1L);
+        d.setConsignatario(consignatario(1L, "Ana"));
+        d.getLineas().add(lineaConsignacion(1L, d, pt, 10.0));
+
+        when(consignacionRepository.findById(1L)).thenReturn(Optional.of(d));
+        when(rendicionRepository.findByConsignacionId(1L)).thenReturn(List.of());
+        when(consignacionRepository.save(any())).thenReturn(d);
+        when(rendicionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        RendicionRequest request = new RendicionRequest(1L,
+                List.of(new LineaRendicionRequest(1L, 2.0, 0.0),
+                        new LineaRendicionRequest(1L, 3.0, 1.0)), 100.0, LocalDate.now());
+
+        RendicionResponse response = service.crear(request);
+
+        assertEquals(1, response.productos().size());
+        assertEquals(5.0, response.productos().get(0).cantidadVendida());
+        assertEquals(1.0, response.productos().get(0).cantidadDevuelta());
+        assertEquals(1.0, pt.getStockActual(), 0.001);
+        assertEquals(EstadoConsignacion.RENDIDO_PARCIAL, d.getEstado());
     }
 
     @Test

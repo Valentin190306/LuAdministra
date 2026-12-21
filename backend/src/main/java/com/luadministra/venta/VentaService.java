@@ -4,6 +4,7 @@ import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.exception.StockInsuficienteException;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.producto.Producto;
 import com.luadministra.producto.ProductoRepository;
 import org.springframework.data.domain.Page;
@@ -23,10 +24,14 @@ public class VentaService {
 
     private final VentaRepository ventaRepository;
     private final ProductoRepository productoRepository;
+    private final LoteStockService loteStockService;
 
-    public VentaService(VentaRepository ventaRepository, ProductoRepository productoRepository) {
+    public VentaService(VentaRepository ventaRepository,
+                        ProductoRepository productoRepository,
+                        LoteStockService loteStockService) {
         this.ventaRepository = ventaRepository;
         this.productoRepository = productoRepository;
+        this.loteStockService = loteStockService;
     }
 
     @Transactional(readOnly = true)
@@ -89,26 +94,39 @@ public class VentaService {
     }
 
     private VentaResponse crear(VentaRequest request, boolean deRendicion) {
+        if (request == null || request.fecha() == null || request.lineas() == null || request.lineas().isEmpty()) {
+            throw new SolicitudInvalidaException("La venta debe tener fecha y al menos una línea");
+        }
         Venta venta = new Venta();
         venta.setFecha(request.fecha());
         venta.setDeRendicion(deRendicion);
 
         List<LineaVenta> lineas = new ArrayList<>();
         for (LineaVentaRequest lineaReq : request.lineas()) {
+            if (lineaReq == null || lineaReq.productoId() == null || lineaReq.cantidad() == null
+                    || !Double.isFinite(lineaReq.cantidad()) || lineaReq.cantidad() <= 0) {
+                throw new SolicitudInvalidaException("La cantidad debe ser positiva");
+            }
+            if (lineaReq.precioUnitario() != null && (!Double.isFinite(lineaReq.precioUnitario())
+                    || lineaReq.precioUnitario() <= 0)) {
+                throw new SolicitudInvalidaException("El precio unitario debe ser positivo");
+            }
             Producto producto = productoRepository
                     .findById(lineaReq.productoId())
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado"));
 
-            if (lineaReq.cantidad() <= 0) {
-                throw new SolicitudInvalidaException("La cantidad debe ser positiva");
+            // Una venta normal solo consume stock en deposito. Una venta generada por
+            // rendicion ya salio del deposito al consignarse, por lo que no toca stock.
+            if (!deRendicion) {
+                double stock = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
+                if (stock + 1e-9 < lineaReq.cantidad()) {
+                    throw new StockInsuficienteException("Stock insuficiente en depósito de " + producto.getNombre()
+                            + " (disponible: " + Math.max(stock, 0.0) + ")");
+                }
+                producto.setStockActual(Math.max(0.0, stock - lineaReq.cantidad()));
+                productoRepository.save(producto);
+                loteStockService.consumir(producto, lineaReq.cantidad());
             }
-
-            if (producto.getStockActual() < lineaReq.cantidad()) {
-                throw new StockInsuficienteException("Stock insuficiente de " + producto.getNombre());
-            }
-
-            producto.setStockActual(producto.getStockActual() - lineaReq.cantidad());
-            productoRepository.save(producto);
 
             LineaVenta linea = new LineaVenta();
             linea.setVenta(venta);
@@ -128,14 +146,16 @@ public class VentaService {
         Venta venta = ventaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Venta no encontrada"));
 
-        if (venta.getDeRendicion()) {
+        if (Boolean.TRUE.equals(venta.getDeRendicion())) {
             throw new SolicitudInvalidaException("Esta venta se originó en una rendición de consignación y no puede eliminarse");
         }
 
         for (LineaVenta linea : venta.getLineas()) {
             Producto producto = linea.getProducto();
-            producto.setStockActual(producto.getStockActual() + linea.getCantidad());
+            double stock = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
+            producto.setStockActual(stock + linea.getCantidad());
             productoRepository.save(producto);
+            loteStockService.restaurar(producto, linea.getCantidad());
         }
 
         ventaRepository.delete(venta);

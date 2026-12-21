@@ -7,13 +7,39 @@ Sistema de gestión de inventario para un emprendimiento de fabricación y venta
 - **Gestión de stock** de materias primas y productos terminados con umbrales de alerta individuales.
 - **Compras** de materias primas con historial completo de precios y precio de referencia de Mercado Libre.
 - **Recetas** que vinculan cada producto con sus materias primas y cantidades.
-- **Producción (lotes)** que descuenta materias primas según la receta, suma stock del producto y calcula fecha de vencimiento.
+- **Producción (lotes)** que descuenta materias primas según la receta (consumiendo compras en orden FIFO), suma stock del producto, lleva el remanente por lote y calcula fecha de vencimiento.
 - **Ventas** con múltiples líneas y precios históricos por línea.
-- **Consignaciones** a consignatarias con rendiciones y devoluciones, y stock desglosado entre "en depósito" y "consignado".
-- **Dashboard** con resumen de stock, alertas de stock mínimo y alertas de lotes vencidos.
+- **Consignaciones** a consignatarias que descuentan las unidades del depósito; el stock consignado expone el pendiente real y las rendiciones/devoluciones concilian contra él.
+- **Dashboard** con resumen de stock en depósito, alertas de stock mínimo y alertas de lotes vencidos con unidades restantes.
+- **Bloqueo optimista** (`@Version`) en entidades de stock para evitar actualizaciones perdidas; los conflictos concurrentes responden `409`.
 - **Exportación CSV** en todas las tablas.
 - **Paginación infinita** en las tablas con volumen creciente (compras, lotes, ventas, consignaciones).
 - **Descubrimiento en red local** mediante mDNS (`http://LuAdministra.local:8080`).
+
+## Modelo de stock (DEPÓSITO)
+
+El stock de productos terminados se separa en dos magnitudes:
+
+- **En depósito** (`stockEnDeposito` en la API, columna persistida `stockActual` en `Producto`): unidades físicas disponibles en depósito.
+- **Consignado** (`stockConsignado`, calculado): pendiente real de las consignaciones activas, es decir `cantidad - cantidadVendida - cantidadDevuelta` por línea. No es un stock físico paralelo.
+- **Total** (`stockTotal`, informativo): `stockEnDeposito + stockConsignado`.
+
+Reglas de movimiento:
+
+| Operación | Depósito (`stockEnDeposito`) | Pendiente consignado | Lotes / compras |
+|---|---|---|---|
+| Consignar `q` | `-q` | `+q` | Consume lotes FIFO |
+| Rendir vendida `q` | no cambia | `-q` | Genera venta con `deRendicion=true`; no consume lotes |
+| Devolver `q` | `+q` | `-q` | Restaura lotes FIFO inverso |
+| Venta normal `q` | valida y `-q` | no cambia | Consume lotes FIFO |
+| Override manual de stock | fija unidades en depósito (`0` es válido) | no cambia | — |
+| Eliminar consignación `PENDIENTE` sin rendiciones | `+pendiente` | `-pendiente` | Restaura lotes |
+| Eliminar lote con todas sus unidades en depósito | descuenta el remanente del lote | no cambia | Restaura materias primas y remanente de compras usadas |
+| Eliminar compra no consumida | revierte su cantidad de la materia prima | no cambia | — |
+
+El estado `RENDIDO_TOTAL` se muestra en la UI como **“Finalizada”**: significa que ya no queda pendiente (todo vendido o devuelto), no necesariamente que todo se haya vendido.
+
+`ProductoRequest` recibe `stockEnDeposito`; las respuestas de producto exponen `stockEnDeposito`, `stockConsignado` y `stockTotal`. Las materias primas siguen usando `stockActual`.
 
 ## Stack tecnológico
 
@@ -156,7 +182,7 @@ cd backend
 mvn test
 ```
 
-72 tests de integración cubren todos los controladores y la lógica de negocio (CRUD, stock, rendiciones, validaciones).
+177 tests (unitarios, de controlador y de integración con SQLite) cubren CRUD, validaciones anidadas, lógica de negocio, flujo completo del modelo DEPÓSITO, consumo FIFO de lotes/compras, borrado con restauración, alertas del dashboard, categorías, consignatarios y conflictos de concurrencia (`@Version` y respuesta `409`).
 
 ## Guía de prueba manual
 

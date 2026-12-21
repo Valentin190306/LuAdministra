@@ -10,14 +10,19 @@ export function useInfiniteScroll(buildUrl, { pageSize = 50 } = {}) {
   const [refreshKey, setRefreshKey] = useState(0);
   const loadingRef = useRef(false);
   const sentinelRef = useRef(null);
-  const fetchPage = useCallback(async (pageNum) => {
-    if (loadingRef.current) return;
+  const generationRef = useRef(0);
+  const abortRef = useRef(null);
+
+  const fetchPage = useCallback(async (pageNum, generation, signal) => {
+    if (generation !== generationRef.current || loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
     setError(null);
     try {
       const url = buildUrl(pageNum, pageSize);
-      const result = await api.get(url);
+      const result = await api.get(url, { signal });
+      // Ignoramos respuestas de una consulta anterior (filtros/orden/refetch cambiados).
+      if (generation !== generationRef.current || signal?.aborted) return;
       setData((prev) => {
         if (pageNum === 0) return result.content;
         const existingIds = new Set((prev ?? []).map((d) => d.id));
@@ -27,19 +32,30 @@ export function useInfiniteScroll(buildUrl, { pageSize = 50 } = {}) {
       setPage(result.page + 1);
       setHasMore(result.page + 1 < result.totalPages);
     } catch (err) {
+      if (generation !== generationRef.current || signal?.aborted || err?.name === 'AbortError') return;
       setError(err);
     } finally {
-      setLoading(false);
-      loadingRef.current = false;
+      if (generation === generationRef.current) {
+        setLoading(false);
+        loadingRef.current = false;
+      }
     }
   }, [buildUrl, pageSize]);
 
   useEffect(() => {
+    const generation = ++generationRef.current;
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    loadingRef.current = false;
+    setData(null);
     setPage(0);
     setHasMore(true);
     setError(null);
-    loadingRef.current = false;
-    fetchPage(0);
+    fetchPage(0, generation, controller.signal);
+
+    return () => controller.abort();
   }, [fetchPage, refreshKey]);
 
   useEffect(() => {
@@ -48,8 +64,11 @@ export function useInfiniteScroll(buildUrl, { pageSize = 50 } = {}) {
     if (!sentinel) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !loadingRef.current) {
-          fetchPage(page);
+        if (!entries[0].isIntersecting || !hasMore || loadingRef.current) return;
+        const generation = generationRef.current;
+        const controller = abortRef.current;
+        if (controller && !controller.signal.aborted) {
+          fetchPage(page, generation, controller.signal);
         }
       },
       { threshold: 0.1 }

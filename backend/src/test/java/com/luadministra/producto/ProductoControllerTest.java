@@ -42,7 +42,7 @@ class ProductoControllerTest {
     void listarPaginado_retornaPagina() throws Exception {
         when(service.listarPaginado(anyInt(), anyInt(), any(), any(), any(), any()))
                 .thenReturn(new PaginatedResponse<>(
-                        List.of(new ProductoResponse(1L, "Jabon", 50.0, 10.0, 0.0, 5.0, null, null)),
+                        List.of(new ProductoResponse(1L, "Jabon", 50.0, 10.0, 0.0, 10.0, 5.0, null, null)),
                         0, 50, 1, 1));
 
         mockMvc.perform(get("/api/productos")
@@ -50,13 +50,16 @@ class ProductoControllerTest {
                         .param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nombre").value("Jabon"))
+                .andExpect(jsonPath("$.content[0].stockEnDeposito").value(10.0))
+                .andExpect(jsonPath("$.content[0].stockConsignado").value(0.0))
+                .andExpect(jsonPath("$.content[0].stockTotal").value(10.0))
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
     void obtener_retorna200() throws Exception {
-        when(service.obtener(1L)).thenReturn(new ProductoResponse(1L, "Jabon", 50.0, 10.0, 0.0, 5.0, null, null));
+        when(service.obtener(1L)).thenReturn(new ProductoResponse(1L, "Jabon", 50.0, 10.0, 0.0, 10.0, 5.0, null, null));
 
         mockMvc.perform(get("/api/productos/1"))
                 .andExpect(status().isOk())
@@ -117,8 +120,19 @@ class ProductoControllerTest {
     }
 
     @Test
+    void crear_conStockEnDepositoNegativo_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(new ProductoRequest("Jabon", 50.0, -1.0, null, null));
+
+        mockMvc.perform(post("/api/productos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
     void crear_retorna200() throws Exception {
-        when(service.crear(any())).thenReturn(new ProductoResponse(1L, "Jabon", 50.0, 0.0, 0.0, 5.0, null, null));
+        when(service.crear(any())).thenReturn(new ProductoResponse(1L, "Jabon", 50.0, 0.0, 0.0, 0.0, 5.0, null, null));
 
         String body = mapper.writeValueAsString(new ProductoRequest("Jabon", 50.0, null, 5.0, null));
 

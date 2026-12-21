@@ -12,6 +12,7 @@ import com.luadministra.consignatario.ConsignatarioRepository;
 import com.luadministra.compra.Compra;
 import com.luadministra.compra.CompraRepository;
 import com.luadministra.lote.Lote;
+import com.luadministra.lote.LoteInsumo;
 import com.luadministra.lote.LoteRepository;
 import com.luadministra.materiaprima.MateriaPrima;
 import com.luadministra.materiaprima.MateriaPrimaRepository;
@@ -26,20 +27,24 @@ import com.luadministra.venta.LineaVenta;
 import com.luadministra.venta.Venta;
 import com.luadministra.venta.VentaRepository;
 
-import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Component
 @Profile("default")
 public class DataSeeder {
+
+    private static final double EPSILON = 1e-9;
 
     private final MateriaPrimaRepository materiaPrimaRepo;
     private final ProductoRepository productoRepo;
@@ -52,6 +57,7 @@ public class DataSeeder {
     private final ConsignacionRepository consignacionRepo;
     private final RendicionRepository rendicionRepo;
 
+    @Autowired
     public DataSeeder(
             MateriaPrimaRepository materiaPrimaRepo,
             ProductoRepository productoRepo,
@@ -99,7 +105,7 @@ public class DataSeeder {
         var carnauba = mp("Cera de Carnaúba", "g", 200.0, 100.0, ceras);
         var maiz = mp("Almidón de Maíz", "g", 1500.0, 500.0, harinas);
         var oliva = mp("Aceite de Oliva", "ml", 200.0, 100.0, aceites);
-        var almendras = mp("Aceite de Almendras", "ml", 150.0, 75.0, aceites);
+        var almendras = mp("Aceite de Almendras", "ml", 200.0, 75.0, aceites);
         var lavanda = mp("Aceite Esencial de Lavanda", "ml", 40.0, 15.0, esenciales);
         var mantecaCacao = mp("Manteca de Cacao", "g", 300.0, 120.0, aceites);
         var caliza = mp("Carbonato de Calcio", "g", 600.0, 250.0, polvos);
@@ -193,7 +199,7 @@ public class DataSeeder {
         var laura = consig("Laura Rodríguez", null);
         var ana = consig("Ana Martínez", "11-5555-1234");
 
-        // Consignaciones (no descuentan stock, solo registran)
+        // Consignaciones: en el modelo DEPOSITO sacan unidades del stock del producto.
         var consig1 = consignacion(maria, LocalDate.of(2026, 3, 1),
                 new ConsignacionLinea(shampooNormal, 10.0));
         var consig2 = consignacion(laura, LocalDate.of(2026, 3, 10),
@@ -276,6 +282,7 @@ public class DataSeeder {
         c.setMateriaPrima(mp);
         c.setFecha(fecha);
         c.setCantidad(cantidad);
+        c.setCantidadRestante(cantidad);
         c.setPrecio(precio);
         c.setLugar(lugar);
         c.setUrl(url);
@@ -284,12 +291,50 @@ public class DataSeeder {
     }
 
     private void producir(Producto p, LocalDate fecha, double cantidad, Integer diasVigencia) {
-        var l = new Lote();
-        l.setProducto(p);
-        l.setFecha(fecha);
-        l.setCantidadFabricada(cantidad);
-        l.setDiasVigencia(diasVigencia);
-        loteRepo.save(l);
+        var receta = recetaRepo.findByProductoId(p.getId()).orElseThrow();
+        var lote = new Lote();
+        lote.setProducto(p);
+        lote.setFecha(fecha);
+        lote.setCantidadFabricada(cantidad);
+        lote.setCantidadRestante(cantidad);
+        lote.setDiasVigencia(diasVigencia);
+
+        for (var d : receta.getDetalles()) {
+            var mp = d.getMateriaPrima();
+            double necesaria = d.getCantidad() * cantidad;
+            double porConsumir = necesaria;
+            var compras = compraRepo.findByMateriaPrimaIdOrderByFechaAscIdAsc(mp.getId());
+            for (var compra : compras) {
+                if (porConsumir <= EPSILON) break;
+                double disponible = compra.getCantidadRestante();
+                if (disponible <= EPSILON) continue;
+                double tomar = Math.min(disponible, porConsumir);
+                compra.setCantidadRestante(Math.max(0.0, disponible - tomar));
+                compraRepo.save(compra);
+
+                var insumo = new LoteInsumo();
+                insumo.setLote(lote);
+                insumo.setMateriaPrima(mp);
+                insumo.setCompra(compra);
+                insumo.setCantidad(tomar);
+                lote.getInsumos().add(insumo);
+                porConsumir -= tomar;
+            }
+            if (porConsumir > EPSILON) {
+                var insumo = new LoteInsumo();
+                insumo.setLote(lote);
+                insumo.setMateriaPrima(mp);
+                insumo.setCompra(null);
+                insumo.setCantidad(porConsumir);
+                lote.getInsumos().add(insumo);
+            }
+            mp.setStockActual(Math.max(0.0, mp.getStockActual() - necesaria));
+            materiaPrimaRepo.save(mp);
+        }
+
+        p.setStockActual(p.getStockActual() + cantidad);
+        productoRepo.save(p);
+        loteRepo.save(lote);
     }
 
     private Consignatario consig(String nombre, String contacto) {
@@ -310,6 +355,11 @@ public class DataSeeder {
             lc.setCantidad(l.cantidad());
             lc.setPrecioUnitario(l.p().getPrecioVenta());
             c.getLineas().add(lc);
+
+            var producto = l.p();
+            producto.setStockActual(producto.getStockActual() - l.cantidad());
+            productoRepo.save(producto);
+            consumirLotes(producto, l.cantidad());
         }
         return consignacionRepo.save(c);
     }
@@ -328,16 +378,9 @@ public class DataSeeder {
             r.getLineas().add(lr);
 
             if (l.vendida() > 0) {
-                l.lc().getProducto().setStockActual(l.lc().getProducto().getStockActual() - l.vendida());
-            }
-            if (l.devuelta() > 0) {
-                l.lc().getProducto().setStockActual(l.lc().getProducto().getStockActual() + l.devuelta());
-            }
-            productoRepo.save(l.lc().getProducto());
-
-            if (l.vendida() > 0) {
                 var venta = new Venta();
                 venta.setFecha(fecha);
+                venta.setDeRendicion(true);
                 var vl = new LineaVenta();
                 vl.setVenta(venta);
                 vl.setProducto(l.lc().getProducto());
@@ -346,28 +389,65 @@ public class DataSeeder {
                 venta.setLineas(List.of(vl));
                 ventaRepo.save(venta);
             }
+            if (l.devuelta() > 0) {
+                var producto = l.lc().getProducto();
+                producto.setStockActual(producto.getStockActual() + l.devuelta());
+                productoRepo.save(producto);
+                restaurarLotes(producto, l.devuelta());
+            }
         }
         rendicionRepo.save(r);
 
-        double totalConsignado = consignacion.getLineas().stream()
-                .mapToDouble(lc -> lc.getCantidad())
-                .sum();
-        var anteriores = rendicionRepo.findByConsignacionId(consignacion.getId());
-        double totalRendido = anteriores.stream()
-                .flatMap(rr -> rr.getLineas().stream())
-                .mapToDouble(lr -> lr.getCantidadVendida() + lr.getCantidadDevuelta())
-                .sum();
-        if (totalRendido >= totalConsignado) {
-            consignacion.setEstado(EstadoConsignacion.RENDIDO_TOTAL);
-        } else {
-            consignacion.setEstado(EstadoConsignacion.RENDIDO_PARCIAL);
+        var todas = rendicionRepo.findByConsignacionId(consignacion.getId());
+        Map<Long, Double> rendidoPorLinea = new HashMap<>();
+        for (var rendicion : todas) {
+            for (var lr : rendicion.getLineas()) {
+                rendidoPorLinea.merge(lr.getLineaConsignacion().getId(),
+                        lr.getCantidadVendida() + lr.getCantidadDevuelta(), Double::sum);
+            }
         }
+        double pendiente = consignacion.getLineas().stream()
+                .mapToDouble(lc -> Math.max(0.0, lc.getCantidad() - rendidoPorLinea.getOrDefault(lc.getId(), 0.0)))
+                .sum();
+        consignacion.setEstado(pendiente <= EPSILON ? EstadoConsignacion.RENDIDO_TOTAL : EstadoConsignacion.RENDIDO_PARCIAL);
         consignacionRepo.save(consignacion);
+    }
+
+    private void consumirLotes(Producto producto, double cantidad) {
+        double restante = cantidad;
+        var lotes = loteRepo.findByProductoIdOrderByFechaAscIdAsc(producto.getId());
+        for (var lote : lotes) {
+            if (restante <= EPSILON) break;
+            double disponible = lote.getCantidadRestante();
+            if (disponible <= EPSILON) continue;
+            double tomar = Math.min(disponible, restante);
+            lote.setCantidadRestante(Math.max(0.0, disponible - tomar));
+            loteRepo.save(lote);
+            restante -= tomar;
+        }
+    }
+
+    private void restaurarLotes(Producto producto, double cantidad) {
+        double porRestaurar = cantidad;
+        var lotes = new ArrayList<>(loteRepo.findByProductoIdOrderByFechaAscIdAsc(producto.getId()));
+        java.util.Collections.reverse(lotes);
+        for (var lote : lotes) {
+            if (porRestaurar <= EPSILON) break;
+            double fabricada = lote.getCantidadFabricada();
+            double actual = lote.getCantidadRestante();
+            double espacio = Math.max(0.0, fabricada - actual);
+            if (espacio <= EPSILON) continue;
+            double poner = Math.min(espacio, porRestaurar);
+            lote.setCantidadRestante(Math.min(fabricada, actual + poner));
+            loteRepo.save(lote);
+            porRestaurar -= poner;
+        }
     }
 
     private void vender(LocalDate fecha, VentaItem... items) {
         var v = new Venta();
         v.setFecha(fecha);
+        v.setDeRendicion(false);
         var lineas = new ArrayList<LineaVenta>();
         for (var i : items) {
             var l = new LineaVenta();
@@ -376,6 +456,11 @@ public class DataSeeder {
             l.setCantidad(i.cantidad());
             l.setPrecioUnitario(i.p().getPrecioVenta());
             lineas.add(l);
+
+            var producto = i.p();
+            producto.setStockActual(producto.getStockActual() - i.cantidad());
+            productoRepo.save(producto);
+            consumirLotes(producto, i.cantidad());
         }
         v.setLineas(lineas);
         ventaRepo.save(v);

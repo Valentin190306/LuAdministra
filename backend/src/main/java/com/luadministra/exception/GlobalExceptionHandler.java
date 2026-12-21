@@ -1,6 +1,7 @@
 package com.luadministra.exception;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -27,6 +28,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull ErrorResponse> handleStock(StockInsuficienteException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(e.getMessage(), "STOCK_INSUFICIENTE", 409));
+    }
+
+    @ExceptionHandler({ConcurrencyFailureException.class, jakarta.persistence.OptimisticLockException.class})
+    public ResponseEntity<@NonNull ErrorResponse> handleConflictoConcurrencia(Exception e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse("La operación entró en conflicto con otra operación concurrente. Reintentá.",
+                        "CONFLICTO_CONCURRENCIA", 409));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

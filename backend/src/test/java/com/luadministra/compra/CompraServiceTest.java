@@ -120,6 +120,27 @@ class CompraServiceTest {
     }
 
     @Test
+    void eliminar_cuandoCompraFueConsumida_lanzaExcepcion() {
+        MateriaPrima mp = new MateriaPrima();
+        mp.setId(1L);
+        mp.setNombre("Aceite");
+        mp.setStockActual(20.0);
+
+        Compra compra = new Compra();
+        compra.setId(1L);
+        compra.setMateriaPrima(mp);
+        compra.setCantidad(5.0);
+        compra.setCantidadRestante(3.0);
+
+        when(compraRepository.findById(1L)).thenReturn(Optional.of(compra));
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.eliminar(1L));
+        verify(materiaPrimaRepository, never()).save(any());
+        verify(compraRepository, never()).delete(any());
+        assertEquals(20.0, mp.getStockActual());
+    }
+
+    @Test
     void obtener_cuandoExiste_retorna() {
         MateriaPrima mp = new MateriaPrima();
         mp.setNombre("Aceite de Coco");

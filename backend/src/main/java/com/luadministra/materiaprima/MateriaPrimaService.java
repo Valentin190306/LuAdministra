@@ -86,7 +86,16 @@ public class MateriaPrimaService {
         List<MateriaPrima> materiasPrimas = repository.findAll(spec);
         List<Compra> latestCompras = compraRepository.findLatestCompraForEachMateriaPrima();
         Map<Long, Compra> latestByMpId = latestCompras.stream()
-                .collect(Collectors.toMap(c -> c.getMateriaPrima().getId(), c -> c));
+                .collect(Collectors.toMap(
+                        c -> c.getMateriaPrima().getId(),
+                        c -> c,
+                        (a, b) -> {
+                            // Empate de fecha: elegimos la compra de mayor ID de forma determinística.
+                            if (a.getId() != null && b.getId() != null && b.getId() > a.getId()) {
+                                return b;
+                            }
+                            return a;
+                        }));
         Comparator<MateriaPrima> comparator;
         if ("ultimaCompraFecha".equals(sortBy)) {
             comparator = Comparator.comparing(

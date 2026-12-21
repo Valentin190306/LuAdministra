@@ -61,6 +61,53 @@ class RecetaControllerTest {
     }
 
     @Test
+    void crear_conCantidadCero_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RecetaRequest(1L, List.of(new RecetaDetalleRequest(10L, 0.0)), null));
+
+        mockMvc.perform(post("/api/recetas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conCantidadNegativa_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RecetaRequest(1L, List.of(new RecetaDetalleRequest(10L, -3.0)), null));
+
+        mockMvc.perform(post("/api/recetas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conListaVacia_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(new RecetaRequest(1L, List.of(), null));
+
+        mockMvc.perform(post("/api/recetas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
+    void crear_conDetalleNull_retorna400() throws Exception {
+        String body = mapper.writeValueAsString(
+                new RecetaRequest(1L, java.util.Arrays.asList((RecetaDetalleRequest) null), null));
+
+        mockMvc.perform(post("/api/recetas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("VALIDACION"));
+    }
+
+    @Test
     void crear_retorna200() throws Exception {
         when(service.guardar(any())).thenReturn(new RecetaResponse(
                 1L, 1L, "Producto 1", List.of(), null));
@@ -78,7 +125,7 @@ class RecetaControllerTest {
         when(service.actualizar(any(), any())).thenReturn(new RecetaResponse(
                 1L, 1L, "Producto 1", List.of(), null));
 
-        String body = mapper.writeValueAsString(new RecetaRequest(1L, List.of(), null));
+        String body = mapper.writeValueAsString(new RecetaRequest(1L, List.of(new RecetaDetalleRequest(10L, 50.0)), null));
 
         mockMvc.perform(put("/api/recetas/1")
                         .contentType(MediaType.APPLICATION_JSON)

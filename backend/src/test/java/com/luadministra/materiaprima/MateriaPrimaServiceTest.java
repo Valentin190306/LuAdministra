@@ -1,6 +1,7 @@
 package com.luadministra.materiaprima;
 
 import com.luadministra.categoria.CategoriaRepository;
+import com.luadministra.compra.Compra;
 import com.luadministra.compra.CompraRepository;
 import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -87,6 +89,36 @@ class MateriaPrimaServiceTest {
         assertEquals(1, result.size());
         assertEquals("Aceite de Coco", result.get(0).nombre());
         verify(repository).findAll(anySpec(), any(Sort.class));
+    }
+
+    @Test
+    void listar_porUltimaCompra_conEmpateDeFecha_noFalla() {
+        MateriaPrima mp = new MateriaPrima();
+        mp.setId(1L);
+        mp.setNombre("Aceite");
+        mp.setUnidadMedida("ml");
+        mp.setStockActual(10.0);
+
+        Compra c1 = new Compra();
+        c1.setId(1L);
+        c1.setMateriaPrima(mp);
+        c1.setFecha(LocalDate.of(2026, 1, 10));
+        c1.setPrecio(100.0);
+        Compra c2 = new Compra();
+        c2.setId(2L);
+        c2.setMateriaPrima(mp);
+        c2.setFecha(LocalDate.of(2026, 1, 10));
+        c2.setPrecio(200.0);
+
+        when(repository.findAll(anySpec())).thenReturn(List.of(mp));
+        when(compraRepository.findLatestCompraForEachMateriaPrima()).thenReturn(List.of(c1, c2));
+
+        List<MateriaPrimaResponse> porFecha = service.listar(null, null, "ultimaCompraFecha", "asc");
+        List<MateriaPrimaResponse> porPrecio = service.listar(null, null, "ultimaCompraPrecio", "desc");
+
+        assertEquals(1, porFecha.size());
+        assertEquals(1, porPrecio.size());
+        assertEquals("Aceite", porPrecio.get(0).nombre());
     }
 
     @Test

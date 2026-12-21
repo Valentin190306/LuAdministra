@@ -1,5 +1,6 @@
 package com.luadministra.dashboard;
 
+import com.luadministra.lote.Lote;
 import com.luadministra.lote.LoteRepository;
 import com.luadministra.lote.LoteResponse;
 import com.luadministra.materiaprima.MateriaPrimaResponse;
@@ -50,33 +51,44 @@ public class DashboardController {
                 .filter(mp -> { Double min = mp.stockMinimo(); return min != null && mp.stockActual() < min; })
                 .toList();
 
+        // En el modelo DEPOSITO la alerta de stock minimo se evalua contra las
+        // unidades fisicas en deposito (stockEnDeposito), no contra el consignado.
         List<ProductoResponse> alertasProductos = productosResponse.stream()
-                .filter(p -> { Double min = p.stockMinimo(); return min != null && p.stockActual() < min; })
+                .filter(p -> { Double min = p.stockMinimo(); return min != null && p.stockEnDeposito() < min; })
                 .toList();
 
-        List<LoteResponse> lotesVencidos = loteRepository
+        List<Lote> lotesVencidos = loteRepository
                 .findByDiasVigenciaIsNotNull().stream()
                 .filter(l -> {
                     Integer dv = l.getDiasVigencia();
                     return l.getFecha() != null && dv != null && l.getFecha().plusDays(dv).isBefore(LocalDate.now());
                 })
-                .map(LoteResponse::fromEntity)
                 .toList();
 
+        // Un lote vencido solo alerta si aun conserva unidades en deposito
+        // (cantidadRestante > 0) y el producto tiene stock fisico en deposito.
         List<Map<String, Object>> alertasVencimiento = lotesVencidos.stream()
+                .filter(lv -> lv.getCantidadRestante() != null && lv.getCantidadRestante() > 0)
                 .filter(lv -> {
-                    var p = productos.stream().filter(prod -> prod.getId().equals(lv.productoId())).findFirst();
-                    return p.isPresent() && p.get().getStockActual() > 0;
+                    Long prodId = lv.getProducto() != null ? lv.getProducto().getId() : null;
+                    if (prodId == null) return false;
+                    return productosResponse.stream()
+                            .filter(p -> prodId.equals(p.id()))
+                            .findFirst()
+                            .map(p -> p.stockEnDeposito() != null && p.stockEnDeposito() > 0)
+                            .orElse(false);
                 })
                 .map(lv -> {
-                    var fv = lv.fechaVencimiento();
+                    LoteResponse resp = LoteResponse.fromEntity(lv);
+                    var fv = resp.fechaVencimiento();
                     return Map.<String, Object>of(
-                            "loteId", lv.id(),
-                            "productoId", lv.productoId(),
-                            "productoNombre", lv.productoNombre(),
-                            "fechaProduccion", lv.fecha().toString(),
+                            "loteId", resp.id(),
+                            "productoId", resp.productoId(),
+                            "productoNombre", resp.productoNombre(),
+                            "fechaProduccion", resp.fecha().toString(),
                             "fechaVencimiento", fv != null ? fv.toString() : null,
-                            "cantidadFabricada", lv.cantidadFabricada()
+                            "cantidadFabricada", resp.cantidadFabricada(),
+                            "cantidadRestante", resp.cantidadRestante()
                     );
                 })
                 .toList();

@@ -1,12 +1,18 @@
 package com.luadministra.producto;
 
 import com.luadministra.categoria.CategoriaRepository;
+import com.luadministra.consignacion.Consignacion;
 import com.luadministra.consignacion.ConsignacionRepository;
+import com.luadministra.consignacion.EstadoConsignacion;
+import com.luadministra.consignacion.LineaConsignacion;
 import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.lote.LoteRepository;
-import com.luadministra.receta.RecetaDetalleRepository;
+import com.luadministra.receta.RecetaRepository;
+import com.luadministra.rendicion.LineaRendicion;
+import com.luadministra.rendicion.Rendicion;
+import com.luadministra.rendicion.RendicionRepository;
 import com.luadministra.venta.VentaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,13 +44,16 @@ class ProductoServiceTest {
     private ConsignacionRepository consignacionRepository;
 
     @Mock
-    private RecetaDetalleRepository recetaDetalleRepository;
+    private RecetaRepository recetaRepository;
 
     @Mock
     private LoteRepository loteRepository;
 
     @Mock
     private VentaRepository ventaRepository;
+
+    @Mock
+    private RendicionRepository rendicionRepository;
 
     @InjectMocks
     private ProductoService service;
@@ -80,6 +89,19 @@ class ProductoServiceTest {
     }
 
     @Test
+    void listar_conSortStockEnDeposito_mapeaAStockActual() {
+        Producto p = new Producto();
+        p.setId(1L);
+        p.setNombre("Jabon");
+        when(repository.findAll(anySpec(), any(Sort.class))).thenReturn(List.of(p));
+
+        service.listar(null, null, "stockEnDeposito", "asc");
+
+        verify(repository).findAll(anySpec(), argThat((Sort sort) ->
+                sort.getOrderFor("stockActual") != null && sort.getOrderFor("stockEnDeposito") == null));
+    }
+
+    @Test
     void crear_conStockNull_asignaCero() {
         ProductoRequest request = new ProductoRequest("Crema", 100.0, null, null, null);
         Producto saved = new Producto();
@@ -91,7 +113,8 @@ class ProductoServiceTest {
         when(repository.save(any())).thenReturn(saved);
 
         ProductoResponse result = service.crear(request);
-        assertEquals(0.0, result.stockActual());
+        assertEquals(0.0, result.stockEnDeposito());
+        assertEquals(0.0, result.stockTotal());
         assertEquals("Crema", result.nombre());
     }
 
@@ -108,7 +131,8 @@ class ProductoServiceTest {
         when(repository.save(any())).thenReturn(saved);
 
         ProductoResponse result = service.crear(request);
-        assertEquals(25.0, result.stockActual());
+        assertEquals(25.0, result.stockEnDeposito());
+        assertEquals(25.0, result.stockTotal());
         assertEquals(10.0, result.stockMinimo());
     }
 
@@ -119,6 +143,63 @@ class ProductoServiceTest {
     }
 
     @Test
+    void actualizar_overrideStockDepositoPermitidoAunqueHayaConsignado() {
+        Producto existente = new Producto();
+        existente.setId(1L);
+        existente.setNombre("Jabon");
+        existente.setStockActual(7.0);
+
+        Consignacion c = new Consignacion();
+        c.setId(10L);
+        LineaConsignacion lc = new LineaConsignacion();
+        lc.setId(1L);
+        lc.setConsignacion(c);
+        lc.setCantidad(10.0);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any())).thenReturn(existente);
+        when(consignacionRepository.findLineasByProductoIdAndEstadoNot(1L, EstadoConsignacion.RENDIDO_TOTAL))
+                .thenReturn(List.of(lc));
+        when(rendicionRepository.findByConsignacionIdIn(anyList())).thenReturn(List.of());
+
+        ProductoRequest request = new ProductoRequest("Jabon", 50.0, 0.0, 5.0, null);
+        ProductoResponse result = service.actualizar(1L, request);
+
+        assertEquals(0.0, existente.getStockActual());
+        assertEquals(0.0, result.stockEnDeposito());
+        assertEquals(10.0, result.stockConsignado());
+        assertEquals(10.0, result.stockTotal());
+    }
+
+    @Test
+    void calcularStockConsignado_ignoraLineaTotalmenteRendida() {
+        Consignacion c = new Consignacion();
+        c.setId(10L);
+        LineaConsignacion lc1 = new LineaConsignacion();
+        lc1.setId(1L);
+        lc1.setConsignacion(c);
+        lc1.setCantidad(10.0);
+        LineaConsignacion lc2 = new LineaConsignacion();
+        lc2.setId(2L);
+        lc2.setConsignacion(c);
+        lc2.setCantidad(10.0);
+
+        Rendicion r = new Rendicion();
+        r.setId(1L);
+        LineaRendicion lr = new LineaRendicion();
+        lr.setLineaConsignacion(lc1);
+        lr.setCantidadVendida(10.0);
+        lr.setCantidadDevuelta(0.0);
+        r.getLineas().add(lr);
+
+        when(consignacionRepository.findLineasByProductoIdAndEstadoNot(1L, EstadoConsignacion.RENDIDO_TOTAL))
+                .thenReturn(List.of(lc1, lc2));
+        when(rendicionRepository.findByConsignacionIdIn(anyList())).thenReturn(List.of(r));
+
+        assertEquals(10.0, service.calcularStockConsignado(1L), 0.001);
+    }
+
+    @Test
     void eliminar_borraPorId() {
         service.eliminar(1L);
         verify(repository).deleteById(1L);
@@ -126,7 +207,7 @@ class ProductoServiceTest {
 
     @Test
     void eliminar_cuandoEstaEnReceta_lanzaExcepcion() {
-        when(recetaDetalleRepository.countRecetasByProductoId(1L)).thenReturn(1L);
+        when(recetaRepository.countByProductoId(1L)).thenReturn(1L);
 
         assertThrows(SolicitudInvalidaException.class, () -> service.eliminar(1L));
         verify(repository, never()).deleteById(any());

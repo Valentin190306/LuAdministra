@@ -6,4 +6,6 @@ import java.util.Optional;
 
 public interface RecetaRepository extends JpaRepository<Receta, Long> {
     Optional<Receta> findByProductoId(Long productoId);
+
+    long countByProductoId(Long productoId);
 }

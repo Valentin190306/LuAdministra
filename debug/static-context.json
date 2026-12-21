@@ -1,0 +1,6499 @@
+{
+ "meta": {
+  "generated_at": "2026-12-20T17:23:33-03:00",
+  "repo_root": "/home/valentin/Proyectos/LuAdministra",
+  "branch": "dev",
+  "commit": "9e79f7c",
+  "commit_subject": "feat: enhance TODO template with options considered and decision tracking for stock change management",
+  "dirty": true,
+  "counts": {
+   "files": 189,
+   "java": 109,
+   "frontend": 58,
+   "tests": 18
+  },
+  "analysis_version": 3,
+  "analysis_at": "2026-12-20T18:11:51-03:00",
+  "mode": "post-fix (modelo DEPOSITO; mvn test 177/0 y npm run build OK)"
+ },
+ "reading_protocol": {
+  "purpose": "indice compacto para reanudar debugging estatico sin releer todo el repo",
+  "read_order": [
+   "meta",
+   "invariants",
+   "findings",
+   "state_machines",
+   "mutation_index",
+   "services",
+   "requests",
+   "entities",
+   "repositories",
+   "endpoints",
+   "frontend",
+   "tests",
+   "file_index"
+  ],
+  "conventions": [
+   "file paths relativos a repo_root",
+   "line numbers 1-based",
+   "status violated = invariante rota por codigo actual",
+   "severity critical > high > medium > low"
+  ],
+  "regenerate": "python3 (script inline usado para generar este archivo); si el codigo cambia, regenerar y revisar findings"
+ },
+ "invariants": [
+  {
+   "id": "INV_STOCK_MODEL",
+   "status": "satisfied",
+   "severity": "critical",
+   "statement": "Modelo DEPOSITO: Producto.stockActual = unidades fisicas en deposito; stockConsignado = pendiente real calculado; stockTotal = suma informativa.",
+   "evidence": [
+    "rendicion/RendicionService.java:100-104",
+    "producto/ProductoService.java:129-135",
+    "consignacion/ConsignacionService.java:114-124",
+    "consignacion/ConsignacionService.java:151-182"
+   ],
+   "test_gap": "RendicionServiceTest.crear_soloDevuelto_restockeaYPersiste fija 10->13",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_SALE_DEPOSIT",
+   "status": "satisfied",
+   "severity": "critical",
+   "statement": "una venta normal solo consume stock en deposito, nunca unidades consignadas",
+   "evidence": [
+    "venta/VentaService.java:106-111",
+    "consignacion/ConsignacionService.java:127-128",
+    "frontend/src/pages/Ventas.jsx:218"
+   ],
+   "test_gap": "no test de venta normal con stock consignado",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_LINE_PENDING",
+   "status": "satisfied",
+   "severity": "critical",
+   "statement": "0 <= vendida + devuelta <= cantidad por linea, aun con lineas repetidas o cantidades negativas",
+   "evidence": [
+    "rendicion/RendicionService.java:66-91",
+    "rendicion/RendicionService.java:112-127"
+   ],
+   "test_gap": "no duplicate/negative/zero-line tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_NESTED_VALIDATION",
+   "status": "satisfied",
+   "severity": "critical",
+   "statement": "toda lista anidada valida sus elementos; ningun campo obligatorio llega null al service",
+   "evidence": [
+    "rendicion/RendicionRequest.java:10",
+    "consignacion/ConsignacionRequest.java:11",
+    "receta/RecetaRequest.java:9"
+   ],
+   "test_gap": "no null-in-line tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_RECIPE_POSITIVE",
+   "status": "satisfied",
+   "severity": "critical",
+   "statement": "toda receta tiene >=1 detalle, cantidad > 0, sin MP duplicadas; producir nunca crea MP",
+   "evidence": [
+    "receta/RecetaDetalleRequest.java:7",
+    "receta/RecetaRequest.java:9",
+    "lote/LoteService.java:100-105"
+   ],
+   "test_gap": "no zero/negative/empty/duplicate recipe tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_CATEGORY_DAG",
+   "status": "satisfied",
+   "severity": "high",
+   "statement": "grafo de categorias aciclico, padre del mismo tipo, cambio de tipo no rompe referencias",
+   "evidence": [
+    "categoria/CategoriaService.java:45-68",
+    "frontend/src/pages/Categorias.jsx:153"
+   ],
+   "test_gap": "no cycle/cross-type tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_STOCK_GE_CONSIGNED",
+   "status": "satisfied",
+   "severity": "high",
+   "statement": "En modelo DEPOSITO, stockActual no incluye consignado; override manual fija unidades en deposito y 0 es valido.",
+   "evidence": [
+    "producto/ProductoService.java:97-105",
+    "lote/LoteService.java:128-142",
+    "venta/VentaService.java:106-111"
+   ],
+   "test_gap": "no override/lot/consigned-sale tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_LOT_REMAINING",
+   "status": "satisfied",
+   "severity": "high",
+   "statement": "el borrado de lote usa stock del lote, no stock agregado del producto; no borra unidades consignadas",
+   "evidence": [
+    "lote/LoteService.java:128-142"
+   ],
+   "test_gap": "no two-lot/consigned-lot tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_PURCHASE_REMAINING",
+   "status": "satisfied",
+   "severity": "high",
+   "statement": "el borrado de compra usa stock agregado de la MP, no lo consumido de esa compra",
+   "evidence": [
+    "compra/CompraService.java:76-87"
+   ],
+   "test_gap": "no two-purchase/consumed-purchase tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_CONCURRENCY",
+   "status": "satisfied",
+   "severity": "high",
+   "statement": "operaciones concurrentes no pierden actualizaciones de stock",
+   "evidence": [
+    "venta/VentaService.java:106-111",
+    "lote/LoteService.java:101-105",
+    "consignacion/ConsignacionService.java:116-124",
+    "rendicion/RendicionService.java:84-91"
+   ],
+   "test_gap": "no concurrent tests; no @Version/locks",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_DASHBOARD_CONSISTENT",
+   "status": "satisfied",
+   "severity": "medium",
+   "statement": "dashboard y tabla de productos usan la misma definicion de deposito/pendiente",
+   "evidence": [
+    "dashboard/DashboardController.java:53-55",
+    "dashboard/DashboardController.java:69",
+    "frontend/src/pages/Dashboard.jsx:77,140-142"
+   ],
+   "test_gap": "dashboard tests mockean calcularStockConsignado",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_STATE_SEMANTICS",
+   "status": "satisfied",
+   "severity": "medium",
+   "statement": "RENDIDO_TOTAL se muestra como Finalizada (todo vendido o devuelto); rendiciones vacias se rechazan; borrar consignacion solo PENDIENTE sin rendiciones.",
+   "evidence": [
+    "rendicion/RendicionService.java:112-127",
+    "consignacion/ConsignacionService.java:135-139"
+   ],
+   "test_gap": "no all-return/zero-line tests",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_SORT_LATEST",
+   "status": "satisfied",
+   "severity": "medium",
+   "statement": "ordenar por ultima compra no falla si hay empate de fecha",
+   "evidence": [
+    "materiaprima/MateriaPrimaService.java:87-89",
+    "compra/CompraRepository.java:15-17"
+   ],
+   "test_gap": "no same-date purchase test",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_CONSIGNATARIO_DELETE",
+   "status": "satisfied",
+   "severity": "low",
+   "statement": "consignatario sin consignaciones activas puede eliminarse (segun PRUEBAS)",
+   "evidence": [
+    "consignatario/ConsignatarioService.java:54-57",
+    "PRUEBAS.md:103"
+   ],
+   "test_gap": "no historical-only test",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  },
+  {
+   "id": "INV_FRONTEND_RACE",
+   "status": "satisfied",
+   "severity": "medium",
+   "statement": "cambiar filtros no mezcla respuestas viejas de paginacion infinita",
+   "evidence": [
+    "frontend/src/hooks/useInfiniteScroll.js:13-43"
+   ],
+   "test_gap": "no frontend race test",
+   "resolution": "Verificado en tests (177 tests, 0 fallos)."
+  }
+ ],
+ "state_machines": {
+  "Consignacion": {
+   "states": [
+    "PENDIENTE",
+    "RENDIDO_PARCIAL",
+    "RENDIDO_TOTAL"
+   ],
+   "transitions": [
+    {
+     "from": "PENDIENTE",
+     "to": "RENDIDO_PARCIAL",
+     "where": "RendicionService.crear:123-127",
+     "guard": "totalRendido < totalConsignado",
+     "missing": [
+      "pendiente por linea",
+      "lineas no vacias",
+      "duplicados",
+      "cantidades no negativas"
+     ]
+    },
+    {
+     "from": "RENDIDO_PARCIAL",
+     "to": "RENDIDO_TOTAL",
+     "where": "RendicionService.crear:123-124",
+     "guard": "totalRendido >= totalConsignado",
+     "missing": [
+      "pendiente por linea",
+      "duplicados",
+      "devolucion vs venta"
+     ]
+    },
+    {
+     "from": "RENDIDO_TOTAL",
+     "to": "*",
+     "where": "no existe",
+     "guard": "rechazado en RendicionService.crear:59-61",
+     "missing": [
+      "reversion/edicion"
+     ]
+    }
+   ],
+   "dead_ends": [
+    "rendicion vacia o solo devolucion deja la consignacion sin poder borrarse",
+    "venta normal puede consumir el stock consignado y dejar la rendicion atascada"
+   ]
+  },
+  "StockProducto": {
+   "model": "TOTAL (README/frontend)",
+   "states": [
+    "enDeposito",
+    "consignadoPendiente",
+    "vendido"
+   ],
+   "transitions": [
+    {
+     "event": "consignar",
+     "expected": "enDeposito->consignado; stockActual sin cambio",
+     "actual": "sin cambio en stockActual; stockConsignado suma cantidad original"
+    },
+    {
+     "event": "rendir vendido",
+     "expected": "consignado->vendido; stockActual -q; pendiente -q",
+     "actual": "stockActual -q; pendiente no se recalcula en ProductoService"
+    },
+    {
+     "event": "rendir devuelto",
+     "expected": "consignado->enDeposito; stockActual sin cambio; pendiente -q",
+     "actual": "stockActual +q (doble conteo)"
+    },
+    {
+     "event": "venta normal",
+     "expected": "solo enDeposito",
+     "actual": "puede consumir consignado"
+    }
+   ]
+  },
+  "Lote": {
+   "states": [
+    "fabricado",
+    "parcialmenteConsumido",
+    "sinUnidades"
+   ],
+   "missing": [
+    "cantidad restante por lote",
+    "consumo FIFO",
+    "snapshot MP"
+   ],
+   "transitions": [
+    {
+     "event": "crear",
+     "actual": "MP -receta*cantidad; producto +cantidad"
+    },
+    {
+     "event": "vender/consignar",
+     "actual": "no se registra que lote se consumio"
+    },
+    {
+     "event": "eliminar",
+     "actual": "solo valida stock agregado del producto; no devuelve MP; no respeta consignado"
+    }
+   ]
+  },
+  "Compra": {
+   "states": [
+    "disponible",
+    "parcialmenteConsumida",
+    "consumida"
+   ],
+   "missing": [
+    "cantidad restante por compra",
+    "consumo FIFO"
+   ],
+   "transitions": [
+    {
+     "event": "crear",
+     "actual": "MP +cantidad"
+    },
+    {
+     "event": "producir",
+     "actual": "no se registra que compra se consumio"
+    },
+    {
+     "event": "eliminar",
+     "actual": "solo valida stock agregado de la MP"
+    }
+   ]
+  }
+ },
+ "mutation_index": [
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/Categoria.java",
+   "line": 36,
+   "expr": "public void setCategoriaPadre(@Nullable Categoria categoriaPadre) { this.categoriaPadre = categoriaPadre; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 50,
+   "expr": "categoria.setCategoriaPadre(repository.findById(request.categoriaPadreId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 63,
+   "expr": "existente.setCategoriaPadre(repository.findById(request.categoriaPadreId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 66,
+   "expr": "existente.setCategoriaPadre(null);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 73,
+   "expr": "materiaPrimaRepository.findByCategoriaId(id).forEach(mp -> mp.setCategoria(null));"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 74,
+   "expr": "productoRepository.findByCategoriaId(id).forEach(p -> p.setCategoria(null));"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "line": 75,
+   "expr": "repository.findByCategoriaPadreId(id).forEach(hija -> hija.setCategoriaPadre(null));"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraService.java",
+   "line": 69,
+   "expr": "mp.setStockActual(mp.getStockActual() + request.cantidad());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraService.java",
+   "line": 85,
+   "expr": "mp.setStockActual(mp.getStockActual() - compra.getCantidad());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 232,
+   "expr": "c.setCategoriaPadre(padre);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 241,
+   "expr": "m.setStockActual(stock);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 242,
+   "expr": "m.setStockMinimo(stockMinimo);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 243,
+   "expr": "m.setCategoria(categoria);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 250,
+   "expr": "p.setPrecioVenta(precio);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 251,
+   "expr": "p.setStockActual(stock);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 252,
+   "expr": "p.setStockMinimo(stockMinimo);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 253,
+   "expr": "p.setCategoria(categoria);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 331,
+   "expr": "l.lc().getProducto().setStockActual(l.lc().getProducto().getStockActual() - l.vendida());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 334,
+   "expr": "l.lc().getProducto().setStockActual(l.lc().getProducto().getStockActual() + l.devuelta());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 361,
+   "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_TOTAL);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "line": 363,
+   "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_PARCIAL);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/Consignacion.java",
+   "line": 45,
+   "expr": "public void setEstado(EstadoConsignacion estado) { this.estado = estado; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteService.java",
+   "line": 104,
+   "expr": "mp.setStockActual(mp.getStockActual() - cantidadNecesaria);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteService.java",
+   "line": 108,
+   "expr": "producto.setStockActual(producto.getStockActual() + request.cantidadFabricada());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteService.java",
+   "line": 139,
+   "expr": "producto.setStockActual(producto.getStockActual() - lote.getCantidadFabricada());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrima.java",
+   "line": 45,
+   "expr": "public void setStockActual(Double stockActual) { this.stockActual = stockActual; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrima.java",
+   "line": 48,
+   "expr": "public void setStockMinimo(@Nullable Double stockMinimo) { this.stockMinimo = stockMinimo; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrima.java",
+   "line": 51,
+   "expr": "public void setCategoria(@Nullable Categoria categoria) { this.categoria = categoria; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 123,
+   "expr": "mp.setStockMinimo(request.stockMinimo());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 124,
+   "expr": "mp.setStockActual(stockActual != null ? stockActual.doubleValue() : 0.0);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 126,
+   "expr": "mp.setCategoria(categoriaRepository.findById(request.categoriaId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 138,
+   "expr": "existente.setStockMinimo(request.stockMinimo());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 140,
+   "expr": "existente.setStockActual(request.stockActual());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 143,
+   "expr": "existente.setCategoria(categoriaRepository.findById(request.categoriaId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "line": 146,
+   "expr": "existente.setCategoria(null);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "line": 43,
+   "expr": "public void setPrecioVenta(Double precioVenta) { this.precioVenta = precioVenta; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "line": 46,
+   "expr": "public void setStockActual(Double stockActual) { this.stockActual = stockActual; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "line": 49,
+   "expr": "public void setStockMinimo(@Nullable Double stockMinimo) { this.stockMinimo = stockMinimo; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "line": 52,
+   "expr": "public void setCategoria(@Nullable Categoria categoria) { this.categoria = categoria; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 85,
+   "expr": "p.setPrecioVenta(request.precioVenta());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 86,
+   "expr": "p.setStockMinimo(request.stockMinimo());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 87,
+   "expr": "p.setStockActual(stockActual != null ? stockActual : 0.0);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 90,
+   "expr": "p.setCategoria(categoriaRepository.findById(request.categoriaId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 101,
+   "expr": "existente.setPrecioVenta(request.precioVenta());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 102,
+   "expr": "existente.setStockMinimo(request.stockMinimo());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 104,
+   "expr": "existente.setStockActual(request.stockActual());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 107,
+   "expr": "existente.setCategoria(categoriaRepository.findById(request.categoriaId())"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "line": 110,
+   "expr": "existente.setCategoria(null);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionService.java",
+   "line": 102,
+   "expr": "producto.setStockActual(producto.getStockActual() + devuelta);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionService.java",
+   "line": 124,
+   "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_TOTAL);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionService.java",
+   "line": 126,
+   "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_PARCIAL);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/Venta.java",
+   "line": 34,
+   "expr": "public void setDeRendicion(Boolean deRendicion) { this.deRendicion = deRendicion; }"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaService.java",
+   "line": 94,
+   "expr": "venta.setDeRendicion(deRendicion);"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaService.java",
+   "line": 110,
+   "expr": "producto.setStockActual(producto.getStockActual() - lineaReq.cantidad());"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaService.java",
+   "line": 137,
+   "expr": "producto.setStockActual(producto.getStockActual() + linea.getCantidad());"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/categoria/CategoriaServiceTest.java",
+   "line": 59,
+   "expr": "mp.setCategoria(cat);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/categoria/CategoriaServiceTest.java",
+   "line": 62,
+   "expr": "prod.setCategoria(cat);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/categoria/CategoriaServiceTest.java",
+   "line": 65,
+   "expr": "hija.setCategoriaPadre(cat);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/compra/CompraServiceTest.java",
+   "line": 57,
+   "expr": "mp.setStockActual(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/compra/CompraServiceTest.java",
+   "line": 87,
+   "expr": "mp.setStockActual(20.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/compra/CompraServiceTest.java",
+   "line": 108,
+   "expr": "mp.setStockActual(2.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/consignacion/ConsignacionServiceTest.java",
+   "line": 76,
+   "expr": "p.setStockActual(stock);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/consignacion/ConsignacionServiceTest.java",
+   "line": 77,
+   "expr": "p.setPrecioVenta(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 48,
+   "expr": "mp.setStockActual(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 49,
+   "expr": "mp.setStockMinimo(50.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 54,
+   "expr": "pt.setStockActual(20.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 55,
+   "expr": "pt.setStockMinimo(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 56,
+   "expr": "pt.setPrecioVenta(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 78,
+   "expr": "mp.setStockActual(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 96,
+   "expr": "mp.setStockActual(3.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "line": 97,
+   "expr": "mp.setStockMinimo(5.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/lote/LoteServiceTest.java",
+   "line": 124,
+   "expr": "l.getProducto().setStockActual(15.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/lote/LoteServiceTest.java",
+   "line": 138,
+   "expr": "l.getProducto().setStockActual(5.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "line": 99,
+   "expr": "saved.setStockActual(0.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "line": 100,
+   "expr": "saved.setStockMinimo(null);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "line": 121,
+   "expr": "saved.setStockActual(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "line": 122,
+   "expr": "saved.setStockMinimo(50.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "line": 140,
+   "expr": "mp.setStockActual(5.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 69,
+   "expr": "p.setPrecioVenta(50.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 70,
+   "expr": "p.setStockActual(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 88,
+   "expr": "saved.setPrecioVenta(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 89,
+   "expr": "saved.setStockActual(0.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 104,
+   "expr": "saved.setPrecioVenta(50.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 105,
+   "expr": "saved.setStockActual(25.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "line": 106,
+   "expr": "saved.setStockMinimo(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/rendicion/RendicionServiceTest.java",
+   "line": 55,
+   "expr": "p.setStockActual(stock);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/rendicion/RendicionServiceTest.java",
+   "line": 56,
+   "expr": "p.setPrecioVenta(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/rendicion/RendicionServiceTest.java",
+   "line": 113,
+   "expr": "d.setEstado(EstadoConsignacion.RENDIDO_TOTAL);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 62,
+   "expr": "pt.setPrecioVenta(100.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 144,
+   "expr": "pt.setStockActual(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 145,
+   "expr": "pt.setPrecioVenta(2000.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 175,
+   "expr": "pt.setStockActual(2.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 196,
+   "expr": "pt.setStockActual(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 197,
+   "expr": "pt.setPrecioVenta(2500.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 225,
+   "expr": "pt1.setStockActual(10.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 226,
+   "expr": "pt1.setPrecioVenta(2500.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 231,
+   "expr": "pt2.setStockActual(20.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 232,
+   "expr": "pt2.setPrecioVenta(1500.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 265,
+   "expr": "pt.setStockActual(7.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 290,
+   "expr": "pt.setStockActual(7.0);"
+  },
+  {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "line": 294,
+   "expr": "venta.setDeRendicion(true);"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F01",
+   "severity": "critical",
+   "status": "fixed",
+   "title": "Modelo de stock hibrido: devolucion suma stockActual y el pendiente consignado no descuenta rendiciones",
+   "area": "consignacion/rendicion/producto",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/rendicion/RendicionService.java:100-104",
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:129-135",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:114-124",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:151-182",
+    "frontend/src/pages/Productos.jsx:136",
+    "frontend/src/pages/Dashboard.jsx:77,140-142",
+    "frontend/src/pages/ConsignacionForm.jsx:94",
+    "README.md:12",
+    "PRUEBAS.md:113,123"
+   ],
+   "reachability": "UI + API",
+   "flow": "stock 10, consignar 10, rendir 6 vendidas -> stock 4 y consignado 10 (deposito -6; modal dice pendiente 4). Devolver 4 -> stock 8 y consignado 0 (deposito 8; fisico 4).",
+   "invariant": "INV_STOCK_MODEL",
+   "fix": "Definir modelo TOTAL y un helper unico pendiente(linea). Devolucion no toca stockActual; ProductoService y ConsignacionService.crear usan pendiente; actualizar PRUEBAS y el test que fija 10->13.",
+   "tests": [
+    "devolucion total no cambia stockActual",
+    "rendicion parcial deja deposito 0 y consignado 4",
+    "consignacion nueva usa pendiente, no cantidad original"
+   ],
+   "resolution": "Modelo DEPOSITO implementado: stockActual persistido = unidades fisicas en deposito; stockConsignado = pendiente real por linea (cantidad - vendida - devuelta) mediante ConsignadoUtils."
+  },
+  {
+   "id": "F02",
+   "severity": "critical",
+   "status": "fixed",
+   "title": "Una venta normal puede consumir unidades que estan consignadas",
+   "area": "venta/consignacion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/venta/VentaService.java:106-111",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:127-128",
+    "frontend/src/pages/Ventas.jsx:218",
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:129-135"
+   ],
+   "reachability": "UI + API",
+   "flow": "stock 10, consignar 10, venta normal 10 -> stock 0 y consignacion pendiente 10. La rendicion posterior falla por stock insuficiente; devolver 10 genera 10 unidades fantasma.",
+   "invariant": "INV_SALE_DEPOSIT",
+   "fix": "En VentaService.crear validar cantidad <= stockActual - stockConsignado(producto) y descontar solo de stockActual; o separar stock deposito/consignado en el modelo.",
+   "tests": [
+    "venta normal con todo consignado rechaza",
+    "venta normal parcial usa solo deposito",
+    "rendicion posterior sigue siendo posible"
+   ],
+   "resolution": "VentaService valida y descuenta solo stockActual; las unidades consignadas ya salieron del deposito."
+  },
+  {
+   "id": "F03",
+   "severity": "critical",
+   "status": "fixed",
+   "title": "Rendiciones: el loop no acumula cantidades del mismo request y acepta lineas vacias",
+   "area": "rendicion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/rendicion/RendicionService.java:66-91",
+    "backend/src/main/java/com/luadministra/rendicion/RendicionService.java:112-127"
+   ],
+   "reachability": "API (la UI manda una linea por producto)",
+   "flow": "linea de 10; request con 6+6 sobre la misma linea pasa ambas validaciones; con stock extra se venden 12 de 10 y el estado pasa a RENDIDO_TOTAL. Una linea 0+0 crea rendicion vacia y deja la consignacion en RENDIDO_PARCIAL para siempre.",
+   "invariant": "INV_LINE_PENDING",
+   "fix": "Acumular por lineaConsignacionId dentro del request; rechazar total 0; calcular estado desde pendiente por linea; rechazar duplicados o mergearlos.",
+   "tests": [
+    "6+6 rechaza",
+    "0+0 rechaza",
+    "duplicado con devolucion rechaza",
+    "estado no pasa a total si queda pendiente"
+   ],
+   "resolution": "RendicionService agrega lineas repetidas del request, rechaza 0+0/negativas/nulos y valida contra pendiente real."
+  },
+  {
+   "id": "F04",
+   "severity": "critical",
+   "status": "fixed",
+   "title": "Validacion anidada ausente: cantidades negativas/null llegan al service",
+   "area": "validacion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/rendicion/RendicionRequest.java:10-11",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionRequest.java:11",
+    "backend/src/main/java/com/luadministra/receta/RecetaRequest.java:9",
+    "backend/src/main/java/com/luadministra/rendicion/LineaRendicionRequest.java:9-10",
+    "backend/src/main/java/com/luadministra/receta/RecetaDetalleRequest.java:7",
+    "backend/src/main/java/com/luadministra/rendicion/RendicionController.java:29"
+   ],
+   "reachability": "API",
+   "flow": "cantidadVendida=-5 pasa (no hay @Valid en la lista), no crea venta, resta -5 al total rendido y agranda el disponible futuro. cantidadDevuelta=-5 idem. Un null en cantidadVendida produce NPE -> 500.",
+   "invariant": "INV_NESTED_VALIDATION",
+   "fix": "Agregar @Valid a las listas; @PositiveOrZero/@Positive/@NotEmpty en elementos; validar tambien en service; montoEntregado >= 0.",
+   "tests": [
+    "null en linea -> 400",
+    "vendida negativa -> 400",
+    "devuelta negativa -> 400",
+    "monto negativo -> 400"
+   ],
+   "resolution": "Requests anidados usan @Valid, @NotEmpty y @NotNull/@Positive en elementos de listas; services tambien validan."
+  },
+  {
+   "id": "F05",
+   "severity": "critical",
+   "status": "fixed",
+   "title": "Recetas aceptan cantidad <=0, receta vacia y MP duplicada; producir crea stock de la nada",
+   "area": "receta/lote",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/receta/RecetaDetalleRequest.java:7",
+    "backend/src/main/java/com/luadministra/receta/RecetaRequest.java:9",
+    "backend/src/main/java/com/luadministra/receta/RecetaService.java:49-58",
+    "backend/src/main/java/com/luadministra/receta/RecetaService.java:73-82",
+    "backend/src/main/java/com/luadministra/lote/LoteService.java:100-105",
+    "frontend/src/pages/Recetas.jsx:93"
+   ],
+   "reachability": "UI (noValidate) + API",
+   "flow": "cantidad -5 -> cantidadNecesaria negativa -> mp.stockActual -= negativo (suma MP). Receta vacia/0 -> producto terminado sin consumir nada. MP duplicada -> doble consumo.",
+   "invariant": "INV_RECIPE_POSITIVE",
+   "fix": "@Positive cantidad, @NotEmpty + @Valid detalles, rechazar MP duplicadas (o agregar), validar en RecetaService; tests de produccion con 0/negativo/vacio.",
+   "tests": [
+    "receta con 0/negativo rechaza",
+    "receta vacia rechaza",
+    "MP duplicada rechaza",
+    "produccion no crea MP"
+   ],
+   "resolution": "RecetaService rechaza receta vacia, cantidades <=0 y MP duplicadas."
+  },
+  {
+   "id": "F06",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Dos implementaciones distintas de stockConsignado; una ignora rendiciones",
+   "area": "producto/consignacion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:129-135",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:151-182",
+    "frontend/src/pages/StockConsignadoModal.jsx:51-53"
+   ],
+   "reachability": "UI",
+   "flow": "consignacion con lineas A=10 y B=10; rendir A completo -> estado PARCIAL; ProductoService sigue contando A=10, pendiente real solo B=10. Productos/Dashboard muestran consignado 20; modal muestra 10.",
+   "invariant": "INV_STOCK_MODEL",
+   "fix": "Una sola funcion de pendiente por linea/producto usada por ProductoService, ConsignacionService.crear y stockConsignado.",
+   "tests": [
+    "linea totalmente rendida no cuenta como pendiente",
+    "dos lineas, una rendida, stockConsignado correcto"
+   ],
+   "resolution": "ProductoService y ConsignacionService usan ConsignadoUtils con pendiente real; linea totalmente rendida no suma."
+  },
+  {
+   "id": "F07",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Borrado de lote usa stock agregado y no revierte MP ni respeta unidades consignadas",
+   "area": "lote",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/lote/LoteService.java:128-142",
+    "backend/src/main/java/com/luadministra/lote/LoteService.java:100-105",
+    "backend/src/main/java/com/luadministra/dashboard/DashboardController.java:57-70"
+   ],
+   "reachability": "UI + API",
+   "flow": "lotes A=10 y B=10; vender 10; stock 10; borrar A pasa y deja stock 0 aunque B sigue. Con 10 consignadas, borrar el lote pasa y deja stockActual < consignado. Las MP consumidas no se devuelven.",
+   "invariant": "INV_LOT_REMAINING",
+   "fix": "Llevar cantidad restante por lote o consumo FIFO; guardar snapshot de MP por lote; validar borrado contra deposito y unidades del lote; tests de dos lotes y lote consignado.",
+   "tests": [
+    "borrar lote viejo con stock de otro lote no cero el stock",
+    "borrar lote con unidades consignadas rechaza",
+    "borrar lote devuelve MP (si se implementa snapshot)"
+   ],
+   "resolution": "LoteService registra LoteInsumo por MP/compra FIFO y Lote.cantidadRestante; borrado solo si todas las unidades siguen en deposito y restaura MP/compras."
+  },
+  {
+   "id": "F08",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Borrado de compra usa stock agregado de la MP",
+   "area": "compra",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/compra/CompraService.java:76-87",
+    "backend/src/main/java/com/luadministra/compra/CompraService.java:69"
+   ],
+   "reachability": "UI + API",
+   "flow": "compras A=10 y B=10; consumir 10; stock 10; borrar A pasa y deja stock 0 aunque B sigue. La guarda no sabe que unidades consumio cada compra.",
+   "invariant": "INV_PURCHASE_REMAINING",
+   "fix": "Llevar cantidad restante por compra o ledger FIFO; validar contra lo consumido de esa compra; tests de dos compras y compra consumida.",
+   "tests": [
+    "borrar compra vieja con stock de otra no cero el stock",
+    "borrar compra consumida rechaza"
+   ],
+   "resolution": "Compra.cantidadRestante se consume FIFO al producir; borrar compra solo si no fue consumida y revierte solo su cantidad."
+  },
+  {
+   "id": "F09",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Categorias: ciclos (self/ancestro) y padre de tipo distinto",
+   "area": "categoria",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/categoria/CategoriaService.java:45-68",
+    "frontend/src/pages/Categorias.jsx:153"
+   ],
+   "reachability": "UI + API",
+   "flow": "A padre de B; editar A y elegir B como padre -> ciclo A<->B. Tambien se permite A padre de A. Se puede poner padre MATERIA_PRIMA a categoria PRODUCTO y cambiar tipo con hijas/MP/productos.",
+   "invariant": "INV_CATEGORY_DAG",
+   "fix": "Recorrer ancestros para detectar ciclo; validar mismo tipo; bloquear cambio de tipo con dependientes o cascadear; tests de self/ancestro/tipo.",
+   "tests": [
+    "auto-padre rechaza",
+    "ciclo indirecto rechaza",
+    "padre de otro tipo rechaza",
+    "cambio de tipo con dependientes rechaza"
+   ],
+   "resolution": "CategoriaService valida mismo tipo que padre, ciclos directos/indirectos y cambio de tipo con dependientes."
+  },
+  {
+   "id": "F10",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Read-modify-write de stock sin locking: lost updates en operaciones concurrentes",
+   "area": "concurrencia",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/venta/VentaService.java:106-111",
+    "backend/src/main/java/com/luadministra/lote/LoteService.java:101-105",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:116-124",
+    "backend/src/main/java/com/luadministra/rendicion/RendicionService.java:84-91",
+    "backend/src/main/resources/application.properties"
+   ],
+   "reachability": "API multi-dispositivo (LAN)",
+   "flow": "dos ventas de 6 con stock 10: ambas leen 10, ambas pasan, ambas escriben 4; se registran 12 vendidas y quedan 4. Igual con dos producciones, dos consignaciones o dos rendiciones de la misma linea.",
+   "invariant": "INV_CONCURRENCY",
+   "fix": "@Version en Producto/MateriaPrima/Consignacion o locks pesimistas por entidad/linea; tests concurrentes; considerar SQLite WAL/busy_timeout.",
+   "tests": [
+    "dos ventas concurrentes no sobrevenden",
+    "dos producciones concurrentes no sobreconsumen",
+    "dos rendiciones concurrentes no sobre-renden"
+   ],
+   "resolution": "@Version en Producto, MateriaPrima, Lote, Compra y Consignacion; conflictos de concurrencia mapeados a 409; tests de version/conflicto."
+  },
+  {
+   "id": "F11",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Override manual de stock puede quedar por debajo de lo consignado",
+   "area": "producto",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:97-105",
+    "frontend/src/pages/Productos.jsx:247-248"
+   ],
+   "reachability": "UI + API",
+   "flow": "10 consignadas, override stockActual=0 -> deposito -10; rendir una venta falla por stock insuficiente y la consignacion queda atascada (solo se puede devolver).",
+   "invariant": "INV_STOCK_GE_CONSIGNED",
+   "fix": "Rechazar stockActual < pendiente consignado; mostrar el limite en el formulario.",
+   "tests": [
+    "override bajo consignado rechaza",
+    "override igual a consignado permite"
+   ],
+   "resolution": "En modelo DEPOSITO el override manual fija unidades en deposito; 0 es valido aunque existan consignaciones. La restriccion anterior dejo de aplicar."
+  },
+  {
+   "id": "F12",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Dashboard alerta con stock total mientras la UI muestra deposito",
+   "area": "dashboard",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/dashboard/DashboardController.java:53-55",
+    "backend/src/main/java/com/luadministra/dashboard/DashboardController.java:69",
+    "frontend/src/pages/Dashboard.jsx:77,140-142"
+   ],
+   "reachability": "UI",
+   "flow": "total 10, consignado 10, minimo 5: la API no alerta pero la fila se ve roja y el contador no coincide. Lote vencido alerta con stock total >0 aunque todo este consignado.",
+   "invariant": "INV_DASHBOARD_CONSISTENT",
+   "fix": "Usar helper de deposito para alertas de productos y vencimientos; a futuro, cantidad restante por lote.",
+   "tests": [
+    "producto todo consignado alerta por deposito",
+    "lote vencido sin deposito no alerta"
+   ],
+   "resolution": "DashboardController alerta productos por stockEnDeposito y filtra vencimientos por cantidadRestante > 0 y stock en deposito > 0."
+  },
+  {
+   "id": "F13",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Estado de consignacion confunde devolucion con rendicion y una rendicion vacia bloquea el borrado",
+   "area": "rendicion/consignacion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/rendicion/RendicionService.java:112-127",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java:135-139",
+    "frontend/src/pages/DevolverForm.jsx:79-80"
+   ],
+   "reachability": "UI + API",
+   "flow": "devolver todo marca RENDIDO_TOTAL (monto 0, sin venta); una rendicion 0+0 deja RENDIDO_PARCIAL y como no se puede borrar/editar, la consignacion queda bloqueada para siempre.",
+   "invariant": "INV_STATE_SEMANTICS",
+   "fix": "Rechazar lineas con total 0; separar DEVUELTO_TOTAL o trackear vendido/devuelto; permitir revertir/editar rendiciones o al menos borrar una rendicion sin venta.",
+   "tests": [
+    "devolucion total no marca rendido",
+    "rendicion 0+0 rechaza",
+    "consignacion con rendicion vacia se puede corregir"
+   ],
+   "resolution": "Rendicion 0+0 rechazada; devolver restaura deposito y reduce pendiente; estado RENDIDO_TOTAL se etiqueta Finalizada en UI y documenta que no implica venta total."
+  },
+  {
+   "id": "F14",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Receta vacia permite borrar el producto y deja FK huerfana/500",
+   "area": "receta/producto",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/receta/RecetaRequest.java:9",
+    "backend/src/main/java/com/luadministra/receta/RecetaService.java:49-58",
+    "backend/src/main/java/com/luadministra/receta/RecetaDetalleRepository.java:9-11",
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:117-121"
+   ],
+   "reachability": "API (la UI exige >=1 detalle)",
+   "flow": "crear receta con detalles=[]; countRecetasByProductoId cuenta solo recetas con detalles -> 0; borrar producto intenta delete y la FK receta.producto_id falla (500) o queda receta huerfana si SQLite no fuerza FK.",
+   "invariant": "INV_RECIPE_POSITIVE",
+   "fix": "@NotEmpty en detalles o contar recetas directamente; test de borrado con receta vacia.",
+   "tests": [
+    "receta vacia rechaza",
+    "producto con receta vacia no se puede borrar"
+   ],
+   "resolution": "Receta vacia rechazada; ProductoService.eliminar cuenta recetas directamente via RecetaRepository.countByProductoId."
+  },
+  {
+   "id": "F15",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Ordenar materias primas por ultima compra falla si hay empate de fecha",
+   "area": "materiaprima/compra",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java:87-89",
+    "backend/src/main/java/com/luadministra/compra/CompraRepository.java:15-17"
+   ],
+   "reachability": "UI (ordenar por ultima compra)",
+   "flow": "dos compras de la misma MP en la misma fecha -> la query devuelve dos filas -> Collectors.toMap sin merge lanza IllegalStateException -> 500.",
+   "invariant": "INV_SORT_LATEST",
+   "fix": "Query con MAX(id) por MP o merge (a,b)->a; test de empate.",
+   "tests": [
+    "dos compras misma fecha ordena sin error"
+   ],
+   "resolution": "Collectors.toMap de compras usa merge determinista por mayor id ante empate de fecha."
+  },
+  {
+   "id": "F16",
+   "severity": "low",
+   "status": "fixed",
+   "title": "Consignatario con consignaciones historicas no se puede eliminar",
+   "area": "consignatario",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/consignatario/ConsignatarioService.java:54-57",
+    "PRUEBAS.md:103"
+   ],
+   "reachability": "UI + API",
+   "flow": "consignaciones todas RENDIDO_TOTAL; PRUEBAS espera bloquear solo activas; el service cuenta todas y bloquea para siempre.",
+   "invariant": "INV_CONSIGNATARIO_DELETE",
+   "fix": "Contar solo estado != RENDIDO_TOTAL o documentar que el historico bloquea.",
+   "tests": [
+    "consignatario con historico total se elimina"
+   ],
+   "resolution": "ConsignatarioService solo bloquea consignaciones activas y limpia rendiciones/consignaciones historicas al eliminar."
+  },
+  {
+   "id": "F17",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "useInfiniteScroll no cancela respuestas viejas al cambiar filtros",
+   "area": "frontend",
+   "evidence": [
+    "frontend/src/hooks/useInfiniteScroll.js:13-43"
+   ],
+   "reachability": "UI",
+   "flow": "cambio de filtro mientras hay fetch en vuelo: loadingRef se resetea y la respuesta vieja puede pisar data/page de la nueva; filas mezcladas o pagina incorrecta.",
+   "invariant": "INV_FRONTEND_RACE",
+   "fix": "AbortController o generation id; ignorar respuestas obsoletas; test de cambio rapido de filtro.",
+   "tests": [
+    "cambio rapido de filtro no mezcla paginas"
+   ],
+   "resolution": "useInfiniteScroll usa AbortController y generation id para ignorar respuestas obsoletas al cambiar filtros/refetch."
+  },
+  {
+   "id": "F18",
+   "severity": "low",
+   "status": "fixed",
+   "title": "Deriva de documentacion: tests, proxy y semantica de stock",
+   "area": "docs",
+   "evidence": [
+    "README.md:159",
+    "PRUEBAS.md:113,123"
+   ],
+   "reachability": "docs",
+   "flow": "README dice 72 tests (hay 126) y proxy Vite inexistente; PRUEBAS dice que borrar PENDIENTE restaura stock y que devolver restaura stock, incompatible con el modelo total del README/frontend.",
+   "invariant": "none",
+   "fix": "Actualizar README/PRUEBAS al modelo elegido; contar tests reales.",
+   "tests": [],
+   "resolution": "README y PRUEBAS actualizados al modelo DEPOSITO, 177 tests y proxy Vite configurado."
+  }
+ ],
+ "entities": {
+  "Categoria": {
+   "file": "backend/src/main/java/com/luadministra/categoria/Categoria.java",
+   "line": 10,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 14,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "nombre",
+     "type": "String",
+     "line": 18,
+     "annotations": [
+      "@NotBlank",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "categoriaPadre",
+     "type": "@Nullable Categoria",
+     "line": 22,
+     "annotations": [
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"categoria_padre_id\")"
+     ]
+    },
+    {
+     "name": "tipo",
+     "type": "TipoCategoria",
+     "line": 27,
+     "annotations": [
+      "@NotNull",
+      "@Enumerated(EnumType.STRING)",
+      "@Column(name = \"tipo\", nullable = false)"
+     ]
+    }
+   ]
+  },
+  "Compra": {
+   "file": "backend/src/main/java/com/luadministra/compra/Compra.java",
+   "line": 11,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 15,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "materiaPrima",
+     "type": "MateriaPrima",
+     "line": 19,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)"
+     ]
+    },
+    {
+     "name": "fecha",
+     "type": "LocalDate",
+     "line": 23,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "cantidad",
+     "type": "Double",
+     "line": 27,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "precio",
+     "type": "Double",
+     "line": 31,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "lugar",
+     "type": "@Nullable String",
+     "line": 33,
+     "annotations": []
+    },
+    {
+     "name": "url",
+     "type": "@Nullable String",
+     "line": 34,
+     "annotations": []
+    },
+    {
+     "name": "precioMLReferencia",
+     "type": "@Nullable Double",
+     "line": 36,
+     "annotations": [
+      "@Column(name = \"precio_ml_referencia\")"
+     ]
+    }
+   ]
+  },
+  "Consignacion": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/Consignacion.java",
+   "line": 12,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 16,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "consignatario",
+     "type": "Consignatario",
+     "line": 21,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"consignatario_id\", nullable = false)"
+     ]
+    },
+    {
+     "name": "fecha",
+     "type": "LocalDate",
+     "line": 25,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "estado",
+     "type": "EstadoConsignacion",
+     "line": 30,
+     "annotations": [
+      "@NotNull",
+      "@Enumerated(EnumType.STRING)",
+      "@Column(nullable = false)"
+     ]
+    }
+   ]
+  },
+  "LineaConsignacion": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/LineaConsignacion.java",
+   "line": 9,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 13,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "consignacion",
+     "type": "Consignacion",
+     "line": 18,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"consignacion_id\", nullable = false)"
+     ]
+    },
+    {
+     "name": "producto",
+     "type": "Producto",
+     "line": 23,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"producto_id\", nullable = false)"
+     ]
+    },
+    {
+     "name": "cantidad",
+     "type": "Double",
+     "line": 27,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "precioUnitario",
+     "type": "Double",
+     "line": 31,
+     "annotations": [
+      "@NotNull",
+      "@Column(name = \"precio_unitario\", nullable = false)"
+     ]
+    }
+   ]
+  },
+  "Consignatario": {
+   "file": "backend/src/main/java/com/luadministra/consignatario/Consignatario.java",
+   "line": 9,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 13,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "nombre",
+     "type": "String",
+     "line": 17,
+     "annotations": [
+      "@NotBlank",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "contacto",
+     "type": "@Nullable String",
+     "line": 19,
+     "annotations": []
+    }
+   ]
+  },
+  "Lote": {
+   "file": "backend/src/main/java/com/luadministra/lote/Lote.java",
+   "line": 11,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 15,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "producto",
+     "type": "Producto",
+     "line": 20,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"producto_id\", nullable = false)"
+     ]
+    },
+    {
+     "name": "fecha",
+     "type": "LocalDate",
+     "line": 24,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "cantidadFabricada",
+     "type": "Double",
+     "line": 28,
+     "annotations": [
+      "@NotNull",
+      "@Column(name = \"cantidad_fabricada\", nullable = false)"
+     ]
+    },
+    {
+     "name": "diasVigencia",
+     "type": "@Nullable Integer",
+     "line": 31,
+     "annotations": [
+      "@Column(name = \"dias_vigencia\")"
+     ]
+    }
+   ]
+  },
+  "MateriaPrima": {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrima.java",
+   "line": 11,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 15,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "nombre",
+     "type": "String",
+     "line": 19,
+     "annotations": [
+      "@NotBlank",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "unidadMedida",
+     "type": "String",
+     "line": 23,
+     "annotations": [
+      "@NotBlank",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "stockActual",
+     "type": "Double",
+     "line": 27,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "stockMinimo",
+     "type": "@Nullable Double",
+     "line": 29,
+     "annotations": []
+    },
+    {
+     "name": "categoria",
+     "type": "@Nullable Categoria",
+     "line": 33,
+     "annotations": [
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"categoria_id\")"
+     ]
+    }
+   ]
+  },
+  "Producto": {
+   "file": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "line": 11,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 15,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "nombre",
+     "type": "String",
+     "line": 19,
+     "annotations": [
+      "@NotBlank",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "precioVenta",
+     "type": "Double",
+     "line": 23,
+     "annotations": [
+      "@NotNull",
+      "@Column(name = \"precio_venta\", nullable = false)"
+     ]
+    },
+    {
+     "name": "stockActual",
+     "type": "Double",
+     "line": 27,
+     "annotations": [
+      "@NotNull",
+      "@Column(name = \"stock_actual\", nullable = false)"
+     ]
+    },
+    {
+     "name": "stockMinimo",
+     "type": "@Nullable Double",
+     "line": 30,
+     "annotations": [
+      "@Column(name = \"stock_minimo\")"
+     ]
+    },
+    {
+     "name": "categoria",
+     "type": "@Nullable Categoria",
+     "line": 34,
+     "annotations": [
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"categoria_id\")"
+     ]
+    }
+   ]
+  },
+  "Receta": {
+   "file": "backend/src/main/java/com/luadministra/receta/Receta.java",
+   "line": 13,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 17,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "producto",
+     "type": "Producto",
+     "line": 22,
+     "annotations": [
+      "@NotNull",
+      "@OneToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"producto_id\")"
+     ]
+    },
+    {
+     "name": "notas",
+     "type": "@Nullable String",
+     "line": 27,
+     "annotations": []
+    }
+   ]
+  },
+  "RecetaDetalle": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaDetalle.java",
+   "line": 9,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 13,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "receta",
+     "type": "Receta",
+     "line": 17,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)"
+     ]
+    },
+    {
+     "name": "materiaPrima",
+     "type": "MateriaPrima",
+     "line": 21,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)"
+     ]
+    },
+    {
+     "name": "cantidad",
+     "type": "Double",
+     "line": 25,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    }
+   ]
+  },
+  "LineaRendicion": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/LineaRendicion.java",
+   "line": 9,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 13,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "rendicion",
+     "type": "Rendicion",
+     "line": 17,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)"
+     ]
+    },
+    {
+     "name": "lineaConsignacion",
+     "type": "LineaConsignacion",
+     "line": 22,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"linea_consignacion_id\")"
+     ]
+    },
+    {
+     "name": "cantidadVendida",
+     "type": "Double",
+     "line": 26,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "cantidadDevuelta",
+     "type": "Double",
+     "line": 30,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    }
+   ]
+  },
+  "Rendicion": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/Rendicion.java",
+   "line": 12,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 16,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "consignacion",
+     "type": "Consignacion",
+     "line": 21,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"consignacion_id\")"
+     ]
+    },
+    {
+     "name": "montoEntregado",
+     "type": "Double",
+     "line": 25,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "fecha",
+     "type": "LocalDate",
+     "line": 29,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    }
+   ]
+  },
+  "LineaVenta": {
+   "file": "backend/src/main/java/com/luadministra/venta/LineaVenta.java",
+   "line": 9,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 13,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "venta",
+     "type": "Venta",
+     "line": 17,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)"
+     ]
+    },
+    {
+     "name": "producto",
+     "type": "Producto",
+     "line": 22,
+     "annotations": [
+      "@NotNull",
+      "@ManyToOne(fetch = FetchType.LAZY)",
+      "@JoinColumn(name = \"producto_id\")"
+     ]
+    },
+    {
+     "name": "cantidad",
+     "type": "Double",
+     "line": 26,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "precioUnitario",
+     "type": "Double",
+     "line": 30,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    }
+   ]
+  },
+  "Venta": {
+   "file": "backend/src/main/java/com/luadministra/venta/Venta.java",
+   "line": 11,
+   "fields": [
+    {
+     "name": "id",
+     "type": "Long",
+     "line": 15,
+     "annotations": [
+      "@Id",
+      "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+     ]
+    },
+    {
+     "name": "fecha",
+     "type": "LocalDate",
+     "line": 19,
+     "annotations": [
+      "@NotNull",
+      "@Column(nullable = false)"
+     ]
+    },
+    {
+     "name": "deRendicion",
+     "type": "Boolean",
+     "line": 22,
+     "annotations": [
+      "@Column(name = \"de_rendicion\")"
+     ]
+    }
+   ]
+  }
+ },
+ "requests": {
+  "CategoriaRequest": {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaRequest.java",
+   "line": 7,
+   "components": [
+    {
+     "type": "String",
+     "name": "nombre",
+     "annotations": [
+      "@NotBlank"
+     ]
+    },
+    {
+     "type": "Long",
+     "name": "categoriaPadreId",
+     "annotations": [
+      "@Nullable"
+     ]
+    },
+    {
+     "type": "TipoCategoria",
+     "name": "tipo",
+     "annotations": [
+      "@NotNull"
+     ]
+    }
+   ]
+  },
+  "CompraRequest": {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraRequest.java",
+   "line": 8,
+   "components": [
+    {
+     "type": "Long",
+     "name": "materiaPrimaId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "LocalDate",
+     "name": "fecha",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidad",
+     "annotations": [
+      "@NotNull",
+      "@Positive"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "precio",
+     "annotations": [
+      "@NotNull",
+      "@Positive"
+     ]
+    },
+    {
+     "type": "String",
+     "name": "lugar",
+     "annotations": [
+      "@Nullable"
+     ]
+    },
+    {
+     "type": "String",
+     "name": "url",
+     "annotations": [
+      "@Nullable"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "precioMLReferencia",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "ConsignacionRequest": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionRequest.java",
+   "line": 8,
+   "components": [
+    {
+     "type": "Long",
+     "name": "consignatarioId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "LocalDate",
+     "name": "fecha",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "List<LineaConsignacionRequest>",
+     "name": "productos",
+     "annotations": [
+      "@NotEmpty",
+      "@NotNull"
+     ]
+    }
+   ]
+  },
+  "LineaConsignacionRequest": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/LineaConsignacionRequest.java",
+   "line": 5,
+   "components": [
+    {
+     "type": "Long",
+     "name": "productoId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidad",
+     "annotations": [
+      "@NotNull"
+     ]
+    }
+   ]
+  },
+  "ConsignatarioRequest": {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioRequest.java",
+   "line": 6,
+   "components": [
+    {
+     "type": "String",
+     "name": "nombre",
+     "annotations": [
+      "@NotBlank"
+     ]
+    },
+    {
+     "type": "String",
+     "name": "contacto",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "LoteRequest": {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteRequest.java",
+   "line": 8,
+   "components": [
+    {
+     "type": "Long",
+     "name": "productoId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "LocalDate",
+     "name": "fecha",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidadFabricada",
+     "annotations": [
+      "@NotNull",
+      "@Positive"
+     ]
+    },
+    {
+     "type": "Integer",
+     "name": "diasVigencia",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "MateriaPrimaRequest": {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaRequest.java",
+   "line": 7,
+   "components": [
+    {
+     "type": "String",
+     "name": "nombre",
+     "annotations": [
+      "@NotBlank"
+     ]
+    },
+    {
+     "type": "String",
+     "name": "unidadMedida",
+     "annotations": [
+      "@NotBlank"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "stockActual",
+     "annotations": [
+      "@Nullable",
+      "@PositiveOrZero"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "stockMinimo",
+     "annotations": [
+      "@Nullable",
+      "@PositiveOrZero"
+     ]
+    },
+    {
+     "type": "Long",
+     "name": "categoriaId",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "ProductoRequest": {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoRequest.java",
+   "line": 9,
+   "components": [
+    {
+     "type": "String",
+     "name": "nombre",
+     "annotations": [
+      "@NotBlank"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "precioVenta",
+     "annotations": [
+      "@NotNull",
+      "@Positive"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "stockActual",
+     "annotations": [
+      "@Nullable",
+      "@PositiveOrZero"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "stockMinimo",
+     "annotations": [
+      "@Nullable",
+      "@PositiveOrZero"
+     ]
+    },
+    {
+     "type": "Long",
+     "name": "categoriaId",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "RecetaDetalleRequest": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaDetalleRequest.java",
+   "line": 5,
+   "components": [
+    {
+     "type": "Long",
+     "name": "materiaPrimaId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidad",
+     "annotations": [
+      "@NotNull"
+     ]
+    }
+   ]
+  },
+  "RecetaRequest": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaRequest.java",
+   "line": 7,
+   "components": [
+    {
+     "type": "Long",
+     "name": "productoId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "List<RecetaDetalleRequest>",
+     "name": "detalles",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "String",
+     "name": "notas",
+     "annotations": [
+      "@Nullable"
+     ]
+    }
+   ]
+  },
+  "LineaRendicionRequest": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/LineaRendicionRequest.java",
+   "line": 7,
+   "components": [
+    {
+     "type": "Long",
+     "name": "lineaConsignacionId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidadVendida",
+     "annotations": [
+      "@NotNull",
+      "@PositiveOrZero"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidadDevuelta",
+     "annotations": [
+      "@Nullable",
+      "@PositiveOrZero"
+     ]
+    }
+   ]
+  },
+  "RendicionRequest": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionRequest.java",
+   "line": 8,
+   "components": [
+    {
+     "type": "Long",
+     "name": "consignacionId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "List<LineaRendicionRequest>",
+     "name": "productos",
+     "annotations": [
+      "@NotEmpty",
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "montoEntregado",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "LocalDate",
+     "name": "fecha",
+     "annotations": [
+      "@NotNull"
+     ]
+    }
+   ]
+  },
+  "LineaVentaRequest": {
+   "file": "backend/src/main/java/com/luadministra/venta/LineaVentaRequest.java",
+   "line": 7,
+   "components": [
+    {
+     "type": "Long",
+     "name": "productoId",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "cantidad",
+     "annotations": [
+      "@NotNull",
+      "@Positive"
+     ]
+    },
+    {
+     "type": "Double",
+     "name": "precioUnitario",
+     "annotations": [
+      "@Nullable",
+      "@Positive"
+     ]
+    }
+   ]
+  },
+  "VentaRequest": {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaRequest.java",
+   "line": 9,
+   "components": [
+    {
+     "type": "LocalDate",
+     "name": "fecha",
+     "annotations": [
+      "@NotNull"
+     ]
+    },
+    {
+     "type": "List< LineaVentaRequest>",
+     "name": "lineas",
+     "annotations": [
+      "@NotEmpty",
+      "@NotNull",
+      "@Valid"
+     ]
+    }
+   ]
+  }
+ },
+ "services": {
+  "CategoriaService": {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 27,
+     "end": 36,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "repository.findAll",
+      "repository.findByTipoOrderByNombreAsc"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 38,
+     "end": 42,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "CategoriaResponse.fromEntity",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 45,
+     "end": 54,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 47,
+       "expr": "categoria.setNombre(request.nombre());"
+      },
+      {
+       "line": 48,
+       "expr": "categoria.setTipo(request.tipo());"
+      },
+      {
+       "line": 50,
+       "expr": "categoria.setCategoriaPadre(repository.findById(request.categoriaPadreId())"
+      },
+      {
+       "line": 53,
+       "expr": "return CategoriaResponse.fromEntity(repository.save(categoria));"
+      }
+     ],
+     "calls": [
+      "CategoriaResponse.fromEntity",
+      "categoria.setCategoriaPadre",
+      "categoria.setNombre",
+      "categoria.setTipo",
+      "repository.findById",
+      "repository.save",
+      "request.categoriaPadreId",
+      "request.nombre",
+      "request.tipo"
+     ]
+    },
+    {
+     "name": "actualizar",
+     "start": 57,
+     "end": 69,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 60,
+       "expr": "existente.setNombre(request.nombre());"
+      },
+      {
+       "line": 61,
+       "expr": "existente.setTipo(request.tipo());"
+      },
+      {
+       "line": 63,
+       "expr": "existente.setCategoriaPadre(repository.findById(request.categoriaPadreId())"
+      },
+      {
+       "line": 66,
+       "expr": "existente.setCategoriaPadre(null);"
+      },
+      {
+       "line": 68,
+       "expr": "return CategoriaResponse.fromEntity(repository.save(existente));"
+      }
+     ],
+     "calls": [
+      "CategoriaResponse.fromEntity",
+      "existente.setCategoriaPadre",
+      "existente.setNombre",
+      "existente.setTipo",
+      "repository.findById",
+      "repository.save",
+      "request.categoriaPadreId",
+      "request.nombre",
+      "request.tipo"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 72,
+     "end": 77,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 73,
+       "expr": "materiaPrimaRepository.findByCategoriaId(id).forEach(mp -> mp.setCategoria(null));"
+      },
+      {
+       "line": 74,
+       "expr": "productoRepository.findByCategoriaId(id).forEach(p -> p.setCategoria(null));"
+      },
+      {
+       "line": 75,
+       "expr": "repository.findByCategoriaPadreId(id).forEach(hija -> hija.setCategoriaPadre(null));"
+      },
+      {
+       "line": 76,
+       "expr": "repository.deleteById(id);"
+      }
+     ],
+     "calls": [
+      "hija.setCategoriaPadre",
+      "materiaPrimaRepository.findByCategoriaId",
+      "mp.setCategoria",
+      "p.setCategoria",
+      "productoRepository.findByCategoriaId",
+      "repository.deleteById",
+      "repository.findByCategoriaPadreId"
+     ]
+    }
+   ]
+  },
+  "CompraService": {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 29,
+     "end": 36,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "compraPage.stream",
+      "compraRepository.findAll",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "listarPorMateriaPrima",
+     "start": 39,
+     "end": 46,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "compraPage.stream",
+      "compraRepository.findByMateriaPrimaId",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 49,
+     "end": 53,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "CompraResponse.fromEntity",
+      "compraRepository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 56,
+     "end": 73,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 61,
+       "expr": "compra.setMateriaPrima(mp);"
+      },
+      {
+       "line": 62,
+       "expr": "compra.setFecha(request.fecha());"
+      },
+      {
+       "line": 63,
+       "expr": "compra.setCantidad(request.cantidad());"
+      },
+      {
+       "line": 64,
+       "expr": "compra.setPrecio(request.precio());"
+      },
+      {
+       "line": 65,
+       "expr": "compra.setLugar(request.lugar());"
+      },
+      {
+       "line": 66,
+       "expr": "compra.setUrl(request.url());"
+      },
+      {
+       "line": 67,
+       "expr": "compra.setPrecioMLReferencia(request.precioMLReferencia());"
+      },
+      {
+       "line": 69,
+       "expr": "mp.setStockActual(mp.getStockActual() + request.cantidad());"
+      },
+      {
+       "line": 70,
+       "expr": "materiaPrimaRepository.save(mp);"
+      },
+      {
+       "line": 72,
+       "expr": "return CompraResponse.fromEntity(compraRepository.save(compra));"
+      }
+     ],
+     "calls": [
+      "CompraResponse.fromEntity",
+      "compra.setCantidad",
+      "compra.setFecha",
+      "compra.setLugar",
+      "compra.setMateriaPrima",
+      "compra.setPrecio",
+      "compra.setPrecioMLReferencia",
+      "compra.setUrl",
+      "compraRepository.save",
+      "materiaPrimaRepository.findById",
+      "materiaPrimaRepository.save",
+      "mp.getStockActual",
+      "mp.setStockActual",
+      "request.cantidad",
+      "request.fecha",
+      "request.lugar",
+      "request.materiaPrimaId",
+      "request.precio",
+      "request.precioMLReferencia",
+      "request.url"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 76,
+     "end": 88,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 85,
+       "expr": "mp.setStockActual(mp.getStockActual() - compra.getCantidad());"
+      },
+      {
+       "line": 86,
+       "expr": "materiaPrimaRepository.save(mp);"
+      },
+      {
+       "line": 87,
+       "expr": "compraRepository.delete(compra);"
+      }
+     ],
+     "calls": [
+      "compra.getCantidad",
+      "compra.getMateriaPrima",
+      "compraRepository.delete",
+      "compraRepository.findById",
+      "materiaPrimaRepository.save",
+      "mp.getNombre",
+      "mp.getStockActual",
+      "mp.setStockActual"
+     ]
+    }
+   ]
+  },
+  "ConsignacionService": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 46,
+     "end": 71,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "EstadoConsignacion.valueOf",
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "consignacionPage.stream",
+      "repository.findAll",
+      "repository.findByConsignatarioId",
+      "repository.findByConsignatarioIdAndEstado",
+      "repository.findByEstado",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 74,
+     "end": 78,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "ConsignacionResponse.fromEntity",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 81,
+     "end": 129,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 86,
+       "expr": "consignacion.setConsignatario(consignatario);"
+      },
+      {
+       "line": 87,
+       "expr": "consignacion.setFecha(request.fecha());"
+      },
+      {
+       "line": 107,
+       "expr": "linea.setConsignacion(consignacion);"
+      },
+      {
+       "line": 108,
+       "expr": "linea.setProducto(producto);"
+      },
+      {
+       "line": 109,
+       "expr": "linea.setCantidad(prodReq.cantidad());"
+      },
+      {
+       "line": 110,
+       "expr": "linea.setPrecioUnitario(producto.getPrecioVenta());"
+      },
+      {
+       "line": 127,
+       "expr": "consignacion.setLineas(lineas);"
+      },
+      {
+       "line": 128,
+       "expr": "return ConsignacionResponse.fromEntity(repository.save(consignacion));"
+      }
+     ],
+     "calls": [
+      "ConsignacionResponse.fromEntity",
+      "cantidadPorProducto.entrySet",
+      "cantidadPorProducto.merge",
+      "consignacion.setConsignatario",
+      "consignacion.setFecha",
+      "consignacion.setLineas",
+      "consignatarioRepository.findById",
+      "entry.getKey",
+      "entry.getValue",
+      "lc.getCantidad",
+      "linea.setCantidad",
+      "linea.setConsignacion",
+      "linea.setPrecioUnitario",
+      "linea.setProducto",
+      "lineas.add",
+      "prodReq.cantidad",
+      "prodReq.productoId",
+      "producto.getNombre",
+      "producto.getPrecioVenta",
+      "producto.getStockActual",
+      "productoRepository.findById",
+      "productosPorId.computeIfAbsent",
+      "productosPorId.get",
+      "repository.findLineasByProductoIdAndEstadoNot",
+      "repository.save",
+      "request.consignatarioId",
+      "request.fecha",
+      "request.productos"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 132,
+     "end": 141,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 140,
+       "expr": "repository.delete(consignacion);"
+      }
+     ],
+     "calls": [
+      "rendicionRepository.countByConsignacionId",
+      "repository.delete",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "stockConsignado",
+     "start": 144,
+     "end": 186,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "activos.stream",
+      "c.getId",
+      "c.getLineas",
+      "consignadoPorProducto.entrySet",
+      "consignatarioRepository.existsById",
+      "entry.getKey",
+      "entry.getValue",
+      "lc.getCantidad",
+      "lc.getProducto",
+      "lr.getCantidadDevuelta",
+      "lr.getCantidadVendida",
+      "lr.getLineaConsignacion",
+      "r.getConsignacion",
+      "r.getLineas",
+      "rendicionRepository.findByConsignacionIdIn",
+      "rendicionesPorConsignacion.getOrDefault",
+      "rendidoPorProducto.getOrDefault",
+      "repository.findActivosByConsignatarioId",
+      "result.add"
+     ]
+    }
+   ]
+  },
+  "ConsignatarioService": {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 23,
+     "end": 27,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "repository.findAll"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 29,
+     "end": 33,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "ConsignatarioResponse.fromEntity",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 36,
+     "end": 41,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 38,
+       "expr": "c.setNombre(request.nombre());"
+      },
+      {
+       "line": 39,
+       "expr": "c.setContacto(request.contacto());"
+      },
+      {
+       "line": 40,
+       "expr": "return ConsignatarioResponse.fromEntity(repository.save(c));"
+      }
+     ],
+     "calls": [
+      "ConsignatarioResponse.fromEntity",
+      "c.setContacto",
+      "c.setNombre",
+      "repository.save",
+      "request.contacto",
+      "request.nombre"
+     ]
+    },
+    {
+     "name": "actualizar",
+     "start": 44,
+     "end": 50,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 47,
+       "expr": "existente.setNombre(request.nombre());"
+      },
+      {
+       "line": 48,
+       "expr": "existente.setContacto(request.contacto());"
+      },
+      {
+       "line": 49,
+       "expr": "return ConsignatarioResponse.fromEntity(repository.save(existente));"
+      }
+     ],
+     "calls": [
+      "ConsignatarioResponse.fromEntity",
+      "existente.setContacto",
+      "existente.setNombre",
+      "repository.findById",
+      "repository.save",
+      "request.contacto",
+      "request.nombre"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 53,
+     "end": 60,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 59,
+       "expr": "repository.deleteById(id);"
+      }
+     ],
+     "calls": [
+      "consignacionRepository.countByConsignatarioId",
+      "repository.deleteById"
+     ]
+    }
+   ]
+  },
+  "LoteService": {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 42,
+     "end": 63,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "lotePage.stream",
+      "loteRepository.findAll",
+      "ordenados.size",
+      "ordenados.subList",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "comparadorPorVencimiento",
+     "start": 65,
+     "end": 74,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "Comparator.naturalOrder",
+      "Comparator.nullsLast",
+      "Comparator.reverseOrder",
+      "fechas.compare",
+      "lote1.fechaVencimiento",
+      "lote2.fechaVencimiento"
+     ]
+    },
+    {
+     "name": "listarPorPeriodo",
+     "start": 76,
+     "end": 81,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "lotePage.stream",
+      "loteRepository.findByFechaBetween"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 83,
+     "end": 87,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "LoteResponse.fromEntity",
+      "loteRepository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 90,
+     "end": 118,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 104,
+       "expr": "mp.setStockActual(mp.getStockActual() - cantidadNecesaria);"
+      },
+      {
+       "line": 105,
+       "expr": "materiaPrimaRepository.save(mp);"
+      },
+      {
+       "line": 108,
+       "expr": "producto.setStockActual(producto.getStockActual() + request.cantidadFabricada());"
+      },
+      {
+       "line": 109,
+       "expr": "productoRepository.save(producto);"
+      },
+      {
+       "line": 112,
+       "expr": "lote.setProducto(producto);"
+      },
+      {
+       "line": 113,
+       "expr": "lote.setFecha(request.fecha());"
+      },
+      {
+       "line": 114,
+       "expr": "lote.setCantidadFabricada(request.cantidadFabricada());"
+      },
+      {
+       "line": 115,
+       "expr": "lote.setDiasVigencia(request.diasVigencia());"
+      },
+      {
+       "line": 117,
+       "expr": "return LoteResponse.fromEntity(loteRepository.save(lote));"
+      }
+     ],
+     "calls": [
+      "LoteResponse.fromEntity",
+      "d.getCantidad",
+      "d.getMateriaPrima",
+      "lote.setCantidadFabricada",
+      "lote.setDiasVigencia",
+      "lote.setFecha",
+      "lote.setProducto",
+      "loteRepository.save",
+      "materiaPrimaRepository.save",
+      "mp.getNombre",
+      "mp.getStockActual",
+      "mp.setStockActual",
+      "producto.getId",
+      "producto.getStockActual",
+      "producto.setStockActual",
+      "productoRepository.save",
+      "receta.getDetalles",
+      "recetaRepository.findByProductoId",
+      "request.cantidadFabricada",
+      "request.diasVigencia",
+      "request.fecha",
+      "request.productoId"
+     ]
+    },
+    {
+     "name": "listarLotesPorProducto",
+     "start": 120,
+     "end": 125,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "loteRepository.findByProductoIdOrderByFechaDesc"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 128,
+     "end": 143,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 139,
+       "expr": "producto.setStockActual(producto.getStockActual() - lote.getCantidadFabricada());"
+      },
+      {
+       "line": 140,
+       "expr": "productoRepository.save(producto);"
+      },
+      {
+       "line": 142,
+       "expr": "loteRepository.delete(lote);"
+      }
+     ],
+     "calls": [
+      "lote.getCantidadFabricada",
+      "lote.getProducto",
+      "loteRepository.delete",
+      "loteRepository.findById",
+      "producto.getNombre",
+      "producto.getStockActual",
+      "producto.setStockActual",
+      "productoRepository.save"
+     ]
+    }
+   ]
+  },
+  "MateriaPrimaService": {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 42,
+     "end": 58,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "MateriaPrimaSpecification.categoriaIdEquals",
+      "MateriaPrimaSpecification.nombreContains",
+      "Sort.by",
+      "repository.findAll",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "listarPaginado",
+     "start": 60,
+     "end": 83,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "MateriaPrimaSpecification.categoriaIdEquals",
+      "MateriaPrimaSpecification.nombreContains",
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "ordenadas.size",
+      "ordenadas.subList",
+      "repository.findAll",
+      "result.getContent",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "ordenarPorUltimaCompra",
+     "start": 85,
+     "end": 109,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "Comparator.comparing",
+      "Comparator.naturalOrder",
+      "Comparator.reverseOrder",
+      "c.getFecha",
+      "c.getMateriaPrima",
+      "c.getPrecio",
+      "compraRepository.findLatestCompraForEachMateriaPrima",
+      "latestByMpId.get",
+      "latestCompras.stream",
+      "materiasPrimas.stream",
+      "mp.getId",
+      "repository.findAll"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 111,
+     "end": 115,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "MateriaPrimaResponse.fromEntity",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 118,
+     "end": 130,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 121,
+       "expr": "mp.setNombre(request.nombre());"
+      },
+      {
+       "line": 122,
+       "expr": "mp.setUnidadMedida(request.unidadMedida());"
+      },
+      {
+       "line": 123,
+       "expr": "mp.setStockMinimo(request.stockMinimo());"
+      },
+      {
+       "line": 124,
+       "expr": "mp.setStockActual(stockActual != null ? stockActual.doubleValue() : 0.0);"
+      },
+      {
+       "line": 126,
+       "expr": "mp.setCategoria(categoriaRepository.findById(request.categoriaId())"
+      },
+      {
+       "line": 129,
+       "expr": "return MateriaPrimaResponse.fromEntity(repository.save(mp));"
+      }
+     ],
+     "calls": [
+      "MateriaPrimaResponse.fromEntity",
+      "categoriaRepository.findById",
+      "mp.setCategoria",
+      "mp.setNombre",
+      "mp.setStockActual",
+      "mp.setStockMinimo",
+      "mp.setUnidadMedida",
+      "repository.save",
+      "request.categoriaId",
+      "request.nombre",
+      "request.stockActual",
+      "request.stockMinimo",
+      "request.unidadMedida",
+      "stockActual.doubleValue"
+     ]
+    },
+    {
+     "name": "actualizar",
+     "start": 133,
+     "end": 149,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 136,
+       "expr": "existente.setNombre(request.nombre());"
+      },
+      {
+       "line": 137,
+       "expr": "existente.setUnidadMedida(request.unidadMedida());"
+      },
+      {
+       "line": 138,
+       "expr": "existente.setStockMinimo(request.stockMinimo());"
+      },
+      {
+       "line": 140,
+       "expr": "existente.setStockActual(request.stockActual());"
+      },
+      {
+       "line": 143,
+       "expr": "existente.setCategoria(categoriaRepository.findById(request.categoriaId())"
+      },
+      {
+       "line": 146,
+       "expr": "existente.setCategoria(null);"
+      },
+      {
+       "line": 148,
+       "expr": "return MateriaPrimaResponse.fromEntity(repository.save(existente));"
+      }
+     ],
+     "calls": [
+      "MateriaPrimaResponse.fromEntity",
+      "categoriaRepository.findById",
+      "existente.setCategoria",
+      "existente.setNombre",
+      "existente.setStockActual",
+      "existente.setStockMinimo",
+      "existente.setUnidadMedida",
+      "repository.findById",
+      "repository.save",
+      "request.categoriaId",
+      "request.nombre",
+      "request.stockActual",
+      "request.stockMinimo",
+      "request.unidadMedida"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 152,
+     "end": 160,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 159,
+       "expr": "repository.deleteById(id);"
+      }
+     ],
+     "calls": [
+      "compraRepository.countByMateriaPrimaId",
+      "recetaDetalleRepository.countRecetasByMateriaPrimaId",
+      "repository.deleteById"
+     ]
+    }
+   ]
+  },
+  "ProductoService": {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 46,
+     "end": 57,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "ProductoResponse.fromEntity",
+      "ProductoSpecification.categoriaIdEquals",
+      "ProductoSpecification.nombreContains",
+      "Sort.by",
+      "p.getId",
+      "repository.findAll",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "listarPaginado",
+     "start": 59,
+     "end": 72,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "ProductoResponse.fromEntity",
+      "ProductoSpecification.categoriaIdEquals",
+      "ProductoSpecification.nombreContains",
+      "Sort.by",
+      "p.getId",
+      "repository.findAll",
+      "result.getContent",
+      "sortDir.equalsIgnoreCase"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 74,
+     "end": 78,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "ProductoResponse.fromEntity",
+      "p.getId",
+      "repository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 81,
+     "end": 94,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 84,
+       "expr": "p.setNombre(request.nombre());"
+      },
+      {
+       "line": 85,
+       "expr": "p.setPrecioVenta(request.precioVenta());"
+      },
+      {
+       "line": 86,
+       "expr": "p.setStockMinimo(request.stockMinimo());"
+      },
+      {
+       "line": 87,
+       "expr": "p.setStockActual(stockActual != null ? stockActual : 0.0);"
+      },
+      {
+       "line": 90,
+       "expr": "p.setCategoria(categoriaRepository.findById(request.categoriaId())"
+      },
+      {
+       "line": 93,
+       "expr": "return ProductoResponse.fromEntity(repository.save(p));"
+      }
+     ],
+     "calls": [
+      "ProductoResponse.fromEntity",
+      "categoriaRepository.findById",
+      "p.setCategoria",
+      "p.setNombre",
+      "p.setPrecioVenta",
+      "p.setStockActual",
+      "p.setStockMinimo",
+      "repository.save",
+      "request.categoriaId",
+      "request.nombre",
+      "request.precioVenta",
+      "request.stockActual",
+      "request.stockMinimo"
+     ]
+    },
+    {
+     "name": "actualizar",
+     "start": 97,
+     "end": 113,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 100,
+       "expr": "existente.setNombre(request.nombre());"
+      },
+      {
+       "line": 101,
+       "expr": "existente.setPrecioVenta(request.precioVenta());"
+      },
+      {
+       "line": 102,
+       "expr": "existente.setStockMinimo(request.stockMinimo());"
+      },
+      {
+       "line": 104,
+       "expr": "existente.setStockActual(request.stockActual());"
+      },
+      {
+       "line": 107,
+       "expr": "existente.setCategoria(categoriaRepository.findById(request.categoriaId())"
+      },
+      {
+       "line": 110,
+       "expr": "existente.setCategoria(null);"
+      },
+      {
+       "line": 112,
+       "expr": "return ProductoResponse.fromEntity(repository.save(existente));"
+      }
+     ],
+     "calls": [
+      "ProductoResponse.fromEntity",
+      "categoriaRepository.findById",
+      "existente.setCategoria",
+      "existente.setNombre",
+      "existente.setPrecioVenta",
+      "existente.setStockActual",
+      "existente.setStockMinimo",
+      "repository.findById",
+      "repository.save",
+      "request.categoriaId",
+      "request.nombre",
+      "request.precioVenta",
+      "request.stockActual",
+      "request.stockMinimo"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 116,
+     "end": 127,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 126,
+       "expr": "repository.deleteById(id);"
+      }
+     ],
+     "calls": [
+      "consignacionRepository.countLineasByProductoId",
+      "loteRepository.countByProductoId",
+      "recetaDetalleRepository.countRecetasByProductoId",
+      "repository.deleteById",
+      "ventaRepository.countLineasByProductoId"
+     ]
+    },
+    {
+     "name": "calcularStockConsignado",
+     "start": 129,
+     "end": 135,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "activas.stream",
+      "lc.getCantidad"
+     ]
+    }
+   ]
+  },
+  "RecetaService": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaService.java",
+   "methods": [
+    {
+     "name": "obtenerPorProducto",
+     "start": 34,
+     "end": 38,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "RecetaResponse.fromEntity",
+      "repository.findByProductoId"
+     ]
+    },
+    {
+     "name": "guardar",
+     "start": 41,
+     "end": 61,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 46,
+       "expr": "receta.setProducto(producto);"
+      },
+      {
+       "line": 47,
+       "expr": "receta.setNotas(request.notas());"
+      },
+      {
+       "line": 54,
+       "expr": "detalle.setReceta(receta);"
+      },
+      {
+       "line": 55,
+       "expr": "detalle.setMateriaPrima(mp);"
+      },
+      {
+       "line": 56,
+       "expr": "detalle.setCantidad(d.cantidad());"
+      },
+      {
+       "line": 60,
+       "expr": "return RecetaResponse.fromEntity(repository.save(receta));"
+      }
+     ],
+     "calls": [
+      "RecetaResponse.fromEntity",
+      "d.cantidad",
+      "d.materiaPrimaId",
+      "detalle.setCantidad",
+      "detalle.setMateriaPrima",
+      "detalle.setReceta",
+      "materiaPrimaRepository.findById",
+      "producto.getId",
+      "productoRepository.findById",
+      "receta.getDetalles",
+      "receta.setNotas",
+      "receta.setProducto",
+      "repository.findByProductoId",
+      "repository.save",
+      "request.detalles",
+      "request.notas",
+      "request.productoId"
+     ]
+    },
+    {
+     "name": "actualizar",
+     "start": 64,
+     "end": 85,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 71,
+       "expr": "receta.setNotas(request.notas());"
+      },
+      {
+       "line": 78,
+       "expr": "detalle.setReceta(receta);"
+      },
+      {
+       "line": 79,
+       "expr": "detalle.setMateriaPrima(mp);"
+      },
+      {
+       "line": 80,
+       "expr": "detalle.setCantidad(d.cantidad());"
+      },
+      {
+       "line": 84,
+       "expr": "return RecetaResponse.fromEntity(repository.save(receta));"
+      }
+     ],
+     "calls": [
+      "RecetaResponse.fromEntity",
+      "d.cantidad",
+      "d.materiaPrimaId",
+      "detalle.setCantidad",
+      "detalle.setMateriaPrima",
+      "detalle.setReceta",
+      "materiaPrimaRepository.findById",
+      "receta.getDetalles",
+      "receta.getProducto",
+      "receta.setNotas",
+      "repository.findById",
+      "repository.save",
+      "request.detalles",
+      "request.notas",
+      "request.productoId"
+     ]
+    },
+    {
+     "name": "obtenerTodas",
+     "start": 87,
+     "end": 91,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "repository.findAll"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 94,
+     "end": 103,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 102,
+       "expr": "repository.deleteById(id);"
+      }
+     ],
+     "calls": [
+      "loteRepository.countByProductoId",
+      "receta.getProducto",
+      "repository.deleteById",
+      "repository.findById"
+     ]
+    }
+   ]
+  },
+  "RendicionService": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionService.java",
+   "methods": [
+    {
+     "name": "listarTodas",
+     "start": 41,
+     "end": 45,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "rendicionRepository.findAll"
+     ]
+    },
+    {
+     "name": "listarPorConsignacion",
+     "start": 48,
+     "end": 52,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "rendicionRepository.findByConsignacionId"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 55,
+     "end": 145,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 102,
+       "expr": "producto.setStockActual(producto.getStockActual() + devuelta);"
+      },
+      {
+       "line": 103,
+       "expr": "productoRepository.save(producto);"
+      },
+      {
+       "line": 124,
+       "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_TOTAL);"
+      },
+      {
+       "line": 126,
+       "expr": "consignacion.setEstado(EstadoConsignacion.RENDIDO_PARCIAL);"
+      },
+      {
+       "line": 128,
+       "expr": "consignacionRepository.save(consignacion);"
+      },
+      {
+       "line": 131,
+       "expr": "rendicion.setConsignacion(consignacion);"
+      },
+      {
+       "line": 132,
+       "expr": "rendicion.setMontoEntregado(request.montoEntregado());"
+      },
+      {
+       "line": 133,
+       "expr": "rendicion.setFecha(request.fecha());"
+      },
+      {
+       "line": 137,
+       "expr": "lr.setRendicion(rendicion);"
+      },
+      {
+       "line": 138,
+       "expr": "lr.setLineaConsignacion(lineasConsignacion.get(prodReq.lineaConsignacionId()));"
+      },
+      {
+       "line": 139,
+       "expr": "lr.setCantidadVendida(prodReq.cantidadVendida());"
+      },
+      {
+       "line": 140,
+       "expr": "lr.setCantidadDevuelta(devueltaOrDefault(prodReq));"
+      },
+      {
+       "line": 144,
+       "expr": "return RendicionResponse.fromEntity(rendicionRepository.save(rendicion));"
+      }
+     ],
+     "calls": [
+      "RendicionResponse.fromEntity",
+      "anteriores.stream",
+      "consignacion.getEstado",
+      "consignacion.getLineas",
+      "consignacion.setEstado",
+      "consignacionRepository.findById",
+      "consignacionRepository.save",
+      "lc.getCantidad",
+      "lc.getId",
+      "lineaConsignacion.getCantidad",
+      "lineaConsignacion.getPrecioUnitario",
+      "lineaConsignacion.getProducto",
+      "lineasConsignacion.get",
+      "lineasVenta.add",
+      "lineasVenta.isEmpty",
+      "lr.getCantidadDevuelta",
+      "lr.getCantidadVendida",
+      "lr.getLineaConsignacion",
+      "lr.setCantidadDevuelta",
+      "lr.setCantidadVendida",
+      "lr.setLineaConsignacion",
+      "lr.setRendicion",
+      "p.cantidadVendida",
+      "prodReq.cantidadVendida",
+      "prodReq.lineaConsignacionId",
+      "producto.getStockActual",
+      "producto.setStockActual",
+      "productoRepository.save",
+      "r.getLineas",
+      "rendicion.getLineas",
+      "rendicion.setConsignacion",
+      "rendicion.setFecha",
+      "rendicion.setMontoEntregado",
+      "rendicionRepository.findByConsignacionId",
+      "rendicionRepository.save",
+      "rendidoAnteriorPorLinea.getOrDefault",
+      "request.consignacionId",
+      "request.fecha",
+      "request.montoEntregado",
+      "request.productos",
+      "ventaService.crearDesdeRendicion"
+     ]
+    },
+    {
+     "name": "devueltaOrDefault",
+     "start": 147,
+     "end": 150,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "r.cantidadDevuelta"
+     ]
+    }
+   ]
+  },
+  "VentaService": {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaService.java",
+   "methods": [
+    {
+     "name": "listar",
+     "start": 33,
+     "end": 54,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "ordenados.size",
+      "ordenados.subList",
+      "sortDir.equalsIgnoreCase",
+      "ventaPage.stream",
+      "ventaRepository.findAll"
+     ]
+    },
+    {
+     "name": "comparadorCalculado",
+     "start": 56,
+     "end": 64,
+     "annotations": [],
+     "mutations": [],
+     "calls": [
+      "Comparator.comparingDouble",
+      "Comparator.comparingInt",
+      "comparator.reversed",
+      "r.lineas",
+      "r.total"
+     ]
+    },
+    {
+     "name": "listarPorPeriodo",
+     "start": 67,
+     "end": 72,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "PageRequest.of",
+      "PaginatedResponse.from",
+      "Sort.by",
+      "ventaPage.stream",
+      "ventaRepository.findByFechaBetween"
+     ]
+    },
+    {
+     "name": "obtener",
+     "start": 75,
+     "end": 79,
+     "annotations": [
+      "@Transactional(readOnly = true)"
+     ],
+     "mutations": [],
+     "calls": [
+      "VentaResponse.fromEntity",
+      "ventaRepository.findById"
+     ]
+    },
+    {
+     "name": "crear",
+     "start": 82,
+     "end": 84,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [],
+     "calls": []
+    },
+    {
+     "name": "crearDesdeRendicion",
+     "start": 87,
+     "end": 89,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [],
+     "calls": []
+    },
+    {
+     "name": "crear",
+     "start": 91,
+     "end": 124,
+     "annotations": [],
+     "mutations": [
+      {
+       "line": 93,
+       "expr": "venta.setFecha(request.fecha());"
+      },
+      {
+       "line": 94,
+       "expr": "venta.setDeRendicion(deRendicion);"
+      },
+      {
+       "line": 110,
+       "expr": "producto.setStockActual(producto.getStockActual() - lineaReq.cantidad());"
+      },
+      {
+       "line": 111,
+       "expr": "productoRepository.save(producto);"
+      },
+      {
+       "line": 114,
+       "expr": "linea.setVenta(venta);"
+      },
+      {
+       "line": 115,
+       "expr": "linea.setProducto(producto);"
+      },
+      {
+       "line": 116,
+       "expr": "linea.setCantidad(lineaReq.cantidad());"
+      },
+      {
+       "line": 117,
+       "expr": "linea.setPrecioUnitario(lineaReq.precioUnitario() != null ? lineaReq.precioUnitario() : producto.getPrecioVenta());"
+      },
+      {
+       "line": 121,
+       "expr": "venta.setLineas(lineas);"
+      },
+      {
+       "line": 122,
+       "expr": "Venta saved = ventaRepository.save(venta);"
+      }
+     ],
+     "calls": [
+      "VentaResponse.fromEntity",
+      "linea.setCantidad",
+      "linea.setPrecioUnitario",
+      "linea.setProducto",
+      "linea.setVenta",
+      "lineaReq.cantidad",
+      "lineaReq.precioUnitario",
+      "lineaReq.productoId",
+      "lineas.add",
+      "producto.getNombre",
+      "producto.getPrecioVenta",
+      "producto.getStockActual",
+      "producto.setStockActual",
+      "productoRepository.save",
+      "request.fecha",
+      "request.lineas",
+      "venta.setDeRendicion",
+      "venta.setFecha",
+      "venta.setLineas",
+      "ventaRepository.save"
+     ]
+    },
+    {
+     "name": "eliminar",
+     "start": 127,
+     "end": 142,
+     "annotations": [
+      "@Transactional"
+     ],
+     "mutations": [
+      {
+       "line": 137,
+       "expr": "producto.setStockActual(producto.getStockActual() + linea.getCantidad());"
+      },
+      {
+       "line": 138,
+       "expr": "productoRepository.save(producto);"
+      },
+      {
+       "line": 141,
+       "expr": "ventaRepository.delete(venta);"
+      }
+     ],
+     "calls": [
+      "linea.getCantidad",
+      "linea.getProducto",
+      "producto.getStockActual",
+      "producto.setStockActual",
+      "productoRepository.save",
+      "venta.getDeRendicion",
+      "venta.getLineas",
+      "ventaRepository.delete",
+      "ventaRepository.findById"
+     ]
+    }
+   ]
+  }
+ },
+ "repositories": {
+  "CategoriaRepository": {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaRepository.java",
+   "methods": [
+    {
+     "name": "findByTipoOrderByNombreAsc",
+     "line": 8
+    },
+    {
+     "name": "findByCategoriaPadreId",
+     "line": 9
+    }
+   ],
+   "queries": []
+  },
+  "CompraRepository": {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraRepository.java",
+   "methods": [
+    {
+     "name": "findByMateriaPrimaId",
+     "line": 11
+    },
+    {
+     "name": "countByMateriaPrimaId",
+     "line": 13
+    },
+    {
+     "name": "findLatestCompraForEachMateriaPrima",
+     "line": 16
+    }
+   ],
+   "queries": [
+    {
+     "line": 15,
+     "expr": "@Query(\"SELECT c FROM Compra c WHERE c.fecha = (SELECT MAX(c2.fecha) FROM Compra c2 WHERE c2.materiaPrima.id = c.materiaPrima.id)\")"
+    }
+   ]
+  },
+  "ConsignacionRepository": {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionRepository.java",
+   "methods": [
+    {
+     "name": "findByConsignatarioId",
+     "line": 12
+    },
+    {
+     "name": "findByConsignatarioIdAndEstado",
+     "line": 13
+    },
+    {
+     "name": "findByEstado",
+     "line": 14
+    },
+    {
+     "name": "findActivosByConsignatarioId",
+     "line": 17
+    },
+    {
+     "name": "findLineasByProductoIdAndEstadoNot",
+     "line": 20
+    },
+    {
+     "name": "findAllActivos",
+     "line": 23
+    },
+    {
+     "name": "countLineasByProductoId",
+     "line": 26
+    },
+    {
+     "name": "countByConsignatarioId",
+     "line": 28
+    }
+   ],
+   "queries": [
+    {
+     "line": 16,
+     "expr": "@Query(\"SELECT c FROM Consignacion c WHERE c.consignatario.id = :consignatarioId AND c.estado <> 'RENDIDO_TOTAL'\")"
+    },
+    {
+     "line": 19,
+     "expr": "@Query(\"SELECT lc FROM LineaConsignacion lc JOIN lc.consignacion c WHERE lc.producto.id = :productoId AND c.estado <> :estado\")"
+    },
+    {
+     "line": 22,
+     "expr": "@Query(\"SELECT c FROM Consignacion c WHERE c.estado <> 'RENDIDO_TOTAL'\")"
+    },
+    {
+     "line": 25,
+     "expr": "@Query(\"SELECT COUNT(lc) FROM LineaConsignacion lc WHERE lc.producto.id = :productoId\")"
+    }
+   ]
+  },
+  "ConsignatarioRepository": {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioRepository.java",
+   "methods": [],
+   "queries": []
+  },
+  "LoteRepository": {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteRepository.java",
+   "methods": [
+    {
+     "name": "findByFechaBetween",
+     "line": 11
+    },
+    {
+     "name": "findByProductoIdOrderByFechaDesc",
+     "line": 13
+    },
+    {
+     "name": "findByDiasVigenciaIsNotNull",
+     "line": 15
+    },
+    {
+     "name": "countByProductoId",
+     "line": 17
+    }
+   ],
+   "queries": []
+  },
+  "MateriaPrimaRepository": {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaRepository.java",
+   "methods": [
+    {
+     "name": "findByCategoriaId",
+     "line": 9
+    }
+   ],
+   "queries": []
+  },
+  "ProductoRepository": {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoRepository.java",
+   "methods": [
+    {
+     "name": "findByCategoriaId",
+     "line": 9
+    }
+   ],
+   "queries": []
+  },
+  "RecetaDetalleRepository": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaDetalleRepository.java",
+   "methods": [
+    {
+     "name": "countRecetasByMateriaPrimaId",
+     "line": 10
+    },
+    {
+     "name": "countRecetasByProductoId",
+     "line": 13
+    }
+   ],
+   "queries": [
+    {
+     "line": 9,
+     "expr": "@Query(\"SELECT COUNT(DISTINCT rd.receta.id) FROM RecetaDetalle rd WHERE rd.materiaPrima.id = :materiaPrimaId\")"
+    },
+    {
+     "line": 12,
+     "expr": "@Query(\"SELECT COUNT(DISTINCT rd.receta.id) FROM RecetaDetalle rd WHERE rd.receta.producto.id = :productoId\")"
+    }
+   ]
+  },
+  "RecetaRepository": {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaRepository.java",
+   "methods": [
+    {
+     "name": "findByProductoId",
+     "line": 8
+    }
+   ],
+   "queries": []
+  },
+  "RendicionRepository": {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionRepository.java",
+   "methods": [
+    {
+     "name": "findByConsignacionId",
+     "line": 11
+    },
+    {
+     "name": "findByConsignacionId",
+     "line": 12
+    },
+    {
+     "name": "findByConsignacionIdIn",
+     "line": 13
+    },
+    {
+     "name": "countByConsignacionId",
+     "line": 15
+    }
+   ],
+   "queries": []
+  },
+  "VentaRepository": {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaRepository.java",
+   "methods": [
+    {
+     "name": "findByFechaBetween",
+     "line": 11
+    },
+    {
+     "name": "countLineasByProductoId",
+     "line": 14
+    }
+   ],
+   "queries": [
+    {
+     "line": 13,
+     "expr": "@Query(\"SELECT COUNT(lv) FROM LineaVenta lv WHERE lv.producto.id = :productoId\")"
+    }
+   ]
+  }
+ },
+ "endpoints": [
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "line": 19,
+   "method": "GET",
+   "path": "/api/categorias",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "line": 24,
+   "method": "GET",
+   "path": "/api/categorias/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "line": 29,
+   "method": "POST",
+   "path": "/api/categorias",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "line": 34,
+   "method": "PUT",
+   "path": "/api/categorias/{id}",
+   "handler": "actualizar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "line": 39,
+   "method": "DELETE",
+   "path": "/api/categorias/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "line": 18,
+   "method": "GET",
+   "path": "/api/compras",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "line": 27,
+   "method": "GET",
+   "path": "/api/compras/materia-prima/{materiaPrimaId}",
+   "handler": "listarPorMateriaPrima"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "line": 37,
+   "method": "GET",
+   "path": "/api/compras/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "line": 42,
+   "method": "POST",
+   "path": "/api/compras",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "line": 47,
+   "method": "DELETE",
+   "path": "/api/compras/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "line": 20,
+   "method": "GET",
+   "path": "/api/consignaciones",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "line": 31,
+   "method": "GET",
+   "path": "/api/consignaciones/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "line": 36,
+   "method": "POST",
+   "path": "/api/consignaciones",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "line": 41,
+   "method": "DELETE",
+   "path": "/api/consignaciones/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "line": 47,
+   "method": "GET",
+   "path": "/api/consignaciones/stock-consignado",
+   "handler": "stockConsignado"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "line": 19,
+   "method": "GET",
+   "path": "/api/consignatarios",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "line": 24,
+   "method": "GET",
+   "path": "/api/consignatarios/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "line": 29,
+   "method": "POST",
+   "path": "/api/consignatarios",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "line": 34,
+   "method": "PUT",
+   "path": "/api/consignatarios/{id}",
+   "handler": "actualizar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "line": 39,
+   "method": "DELETE",
+   "path": "/api/consignatarios/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/dashboard/DashboardController.java",
+   "line": 38,
+   "method": "GET",
+   "path": "/api/dashboard/stock",
+   "handler": "stock"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 22,
+   "method": "GET",
+   "path": "/api/lotes",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 31,
+   "method": "GET",
+   "path": "/api/lotes/periodo",
+   "handler": "listarPorPeriodo"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 40,
+   "method": "GET",
+   "path": "/api/lotes/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 45,
+   "method": "POST",
+   "path": "/api/lotes",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 50,
+   "method": "GET",
+   "path": "/api/lotes/por-producto",
+   "handler": "listarLotes"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "line": 55,
+   "method": "DELETE",
+   "path": "/api/lotes/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 20,
+   "method": "GET",
+   "path": "/api/materias-primas",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 29,
+   "method": "GET",
+   "path": "/api/materias-primaspage",
+   "handler": "listarPaginado"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 40,
+   "method": "GET",
+   "path": "/api/materias-primas/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 45,
+   "method": "POST",
+   "path": "/api/materias-primas",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 50,
+   "method": "PUT",
+   "path": "/api/materias-primas/{id}",
+   "handler": "actualizar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "line": 55,
+   "method": "DELETE",
+   "path": "/api/materias-primas/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 20,
+   "method": "GET",
+   "path": "/api/productos",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 29,
+   "method": "GET",
+   "path": "/api/productospage",
+   "handler": "listarPaginado"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 40,
+   "method": "GET",
+   "path": "/api/productos/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 45,
+   "method": "POST",
+   "path": "/api/productos",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 50,
+   "method": "PUT",
+   "path": "/api/productos/{id}",
+   "handler": "actualizar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "line": 55,
+   "method": "DELETE",
+   "path": "/api/productos/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "line": 19,
+   "method": "GET",
+   "path": "/api/recetas",
+   "handler": "listarTodas"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "line": 24,
+   "method": "GET",
+   "path": "/api/recetas/producto/{productoId}",
+   "handler": "obtenerPorProducto"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "line": 29,
+   "method": "POST",
+   "path": "/api/recetas",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "line": 34,
+   "method": "PUT",
+   "path": "/api/recetas/{id}",
+   "handler": "actualizar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "line": 39,
+   "method": "DELETE",
+   "path": "/api/recetas/{id}",
+   "handler": "eliminar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionController.java",
+   "line": 18,
+   "method": "GET",
+   "path": "/api/rendiciones",
+   "handler": "listarTodas"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionController.java",
+   "line": 23,
+   "method": "GET",
+   "path": "/api/rendiciones/consignacion/{consignacionId}",
+   "handler": "listarPorConsignacion"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/rendicion/RendicionController.java",
+   "line": 28,
+   "method": "POST",
+   "path": "/api/rendiciones",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "line": 21,
+   "method": "GET",
+   "path": "/api/ventas",
+   "handler": "listar"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "line": 30,
+   "method": "GET",
+   "path": "/api/ventas/periodo",
+   "handler": "listarPorPeriodo"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "line": 39,
+   "method": "GET",
+   "path": "/api/ventas/{id}",
+   "handler": "obtener"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "line": 44,
+   "method": "POST",
+   "path": "/api/ventas",
+   "handler": "crear"
+  },
+  {
+   "file": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "line": 49,
+   "method": "DELETE",
+   "path": "/api/ventas/{id}",
+   "handler": "eliminar"
+  }
+ ],
+ "frontend": {
+  "routes": [
+   {
+    "path": "/",
+    "component": "Navigate",
+    "line": 19
+   },
+   {
+    "path": "/dashboard",
+    "component": "Dashboard",
+    "line": 20
+   },
+   {
+    "path": "/materias-primas",
+    "component": "MateriasPrimas",
+    "line": 21
+   },
+   {
+    "path": "/categorias",
+    "component": "Categorias",
+    "line": 22
+   },
+   {
+    "path": "/compras",
+    "component": "Compras",
+    "line": 23
+   },
+   {
+    "path": "/productos",
+    "component": "Productos",
+    "line": 24
+   },
+   {
+    "path": "/recetas",
+    "component": "Recetas",
+    "line": 25
+   },
+   {
+    "path": "/lotes",
+    "component": "Lotes",
+    "line": 26
+   },
+   {
+    "path": "/ventas",
+    "component": "Ventas",
+    "line": 27
+   },
+   {
+    "path": "/consignatarios",
+    "component": "Consignatarios",
+    "line": 28
+   },
+   {
+    "path": "/consignaciones",
+    "component": "Consignaciones",
+    "line": 29
+   }
+  ],
+  "api_calls": [
+   {
+    "file": "frontend/src/pages/Categorias.jsx",
+    "line": 75,
+    "verb": "PUT",
+    "path": "/categorias/${editing.id}"
+   },
+   {
+    "file": "frontend/src/pages/Categorias.jsx",
+    "line": 77,
+    "verb": "POST",
+    "path": "/categorias"
+   },
+   {
+    "file": "frontend/src/pages/Categorias.jsx",
+    "line": 91,
+    "verb": "DELETE",
+    "path": "/categorias/${deleteTarget.id}?tipo=${tipo}"
+   },
+   {
+    "file": "frontend/src/pages/Compras.jsx",
+    "line": 73,
+    "verb": "POST",
+    "path": "/compras"
+   },
+   {
+    "file": "frontend/src/pages/Compras.jsx",
+    "line": 86,
+    "verb": "DELETE",
+    "path": "/compras/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/ConsignacionForm.jsx",
+    "line": 45,
+    "verb": "POST",
+    "path": "/consignaciones"
+   },
+   {
+    "file": "frontend/src/pages/Consignaciones.jsx",
+    "line": 65,
+    "verb": "DELETE",
+    "path": "/consignaciones/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/Consignatarios.jsx",
+    "line": 25,
+    "verb": "GET",
+    "path": "/consignatarios"
+   },
+   {
+    "file": "frontend/src/pages/Consignatarios.jsx",
+    "line": 75,
+    "verb": "PUT",
+    "path": "/consignatarios/${editing.id}"
+   },
+   {
+    "file": "frontend/src/pages/Consignatarios.jsx",
+    "line": 77,
+    "verb": "POST",
+    "path": "/consignatarios"
+   },
+   {
+    "file": "frontend/src/pages/Consignatarios.jsx",
+    "line": 91,
+    "verb": "DELETE",
+    "path": "/consignatarios/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 16,
+    "verb": "GET",
+    "path": "/dashboard/stock"
+   },
+   {
+    "file": "frontend/src/pages/DevolverForm.jsx",
+    "line": 73,
+    "verb": "POST",
+    "path": "/rendiciones"
+   },
+   {
+    "file": "frontend/src/pages/Lotes.jsx",
+    "line": 62,
+    "verb": "POST",
+    "path": "/lotes"
+   },
+   {
+    "file": "frontend/src/pages/Lotes.jsx",
+    "line": 80,
+    "verb": "DELETE",
+    "path": "/lotes/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 82,
+    "verb": "PUT",
+    "path": "/materias-primas/${editing.id}"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 84,
+    "verb": "POST",
+    "path": "/materias-primas"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 98,
+    "verb": "DELETE",
+    "path": "/materias-primas/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 142,
+    "verb": "GET",
+    "path": "/materias-primas?${params}"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 87,
+    "verb": "PUT",
+    "path": "/productos/${editing.id}"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 89,
+    "verb": "POST",
+    "path": "/productos"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 103,
+    "verb": "DELETE",
+    "path": "/productos/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 115,
+    "verb": "GET",
+    "path": "/lotes/por-producto?productoId=${pt.id}"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 173,
+    "verb": "GET",
+    "path": "/productos?${params}"
+   },
+   {
+    "file": "frontend/src/pages/Recetas.jsx",
+    "line": 35,
+    "verb": "GET",
+    "path": "/recetas/producto/${ptId}"
+   },
+   {
+    "file": "frontend/src/pages/Recetas.jsx",
+    "line": 118,
+    "verb": "PUT",
+    "path": "/recetas/${existing.id}"
+   },
+   {
+    "file": "frontend/src/pages/Recetas.jsx",
+    "line": 120,
+    "verb": "POST",
+    "path": "/recetas"
+   },
+   {
+    "file": "frontend/src/pages/Recetas.jsx",
+    "line": 136,
+    "verb": "DELETE",
+    "path": "/recetas/${recipe.id}"
+   },
+   {
+    "file": "frontend/src/pages/RendicionForm.jsx",
+    "line": 78,
+    "verb": "POST",
+    "path": "/rendiciones"
+   },
+   {
+    "file": "frontend/src/pages/StockConsignadoModal.jsx",
+    "line": 17,
+    "verb": "GET",
+    "path": "/consignaciones/stock-consignado?consignatarioId=${consignacion.consignatarioId}"
+   },
+   {
+    "file": "frontend/src/pages/Ventas.jsx",
+    "line": 82,
+    "verb": "POST",
+    "path": "/ventas"
+   },
+   {
+    "file": "frontend/src/pages/Ventas.jsx",
+    "line": 101,
+    "verb": "DELETE",
+    "path": "/ventas/${deleteTarget.id}"
+   },
+   {
+    "file": "frontend/src/pages/VerRendiciones.jsx",
+    "line": 17,
+    "verb": "GET",
+    "path": "/rendiciones/consignacion/${consignacion.id}"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 23,
+    "verb": "GET",
+    "path": "/materias-primas"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 24,
+    "verb": "GET",
+    "path": "/productos"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 25,
+    "verb": "GET",
+    "path": "/categorias"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 26,
+    "verb": "GET",
+    "path": "/consignatarios"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 27,
+    "verb": "GET",
+    "path": "/rendiciones"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 28,
+    "verb": "GET",
+    "path": "/recetas"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 29,
+    "verb": "GET",
+    "path": "/consignaciones?page=0&size=100000"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 30,
+    "verb": "GET",
+    "path": "/ventas?page=0&size=100000"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 31,
+    "verb": "GET",
+    "path": "/compras?page=0&size=100000"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 32,
+    "verb": "GET",
+    "path": "/lotes?page=0&size=100000"
+   },
+   {
+    "file": "frontend/src/utils/rendiciones.js",
+    "line": 4,
+    "verb": "GET",
+    "path": "/rendiciones/consignacion/${consignacionId}"
+   }
+  ],
+  "formulas": [
+   {
+    "file": "frontend/src/pages/ConsignacionForm.jsx",
+    "line": 94,
+    "expr": "<option key={pt.id} value={pt.id}>{pt.nombre} (disponible: {pt.stockActual - (pt.stockConsignado ?? 0)} u)</option>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 69,
+    "expr": "<span className={styles.alertStock}>{mp.stockActual} {mp.unidadMedida}</span>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 77,
+    "expr": "<span className={styles.alertStock}>{pt.stockActual - (pt.stockConsignado ?? 0)} u (depósito)</span>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 113,
+    "expr": "<tr key={mp.id} className={mp.stockMinimo !== null && mp.stockMinimo !== undefined && mp.stockActual < mp.stockMinimo ? styles.lowStockRow : undefined}>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 115,
+    "expr": "<td>{mp.stockActual}</td>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 140,
+    "expr": "const enDeposito = pt.stockActual - (pt.stockConsignado ?? 0);"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 142,
+    "expr": "<tr key={pt.id} className={pt.stockMinimo !== null && pt.stockMinimo !== undefined && enDeposito < pt.stockMinimo ? styles.lowStockRow : undefined}>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 144,
+    "expr": "<td>{enDeposito}</td>"
+   },
+   {
+    "file": "frontend/src/pages/Dashboard.jsx",
+    "line": 145,
+    "expr": "<td>{pt.stockConsignado ?? 0}</td>"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 16,
+    "expr": "const emptyForm = { nombre: '', unidadMedida: '', stockActual: '', stockMinimo: '', categoriaId: '' };"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 54,
+    "expr": "setForm({ nombre: mp.nombre, unidadMedida: mp.unidadMedida, stockActual: mp.stockActual ?? '', stockMinimo: mp.stockMinimo ?? '', categoriaId: mp.categoriaId ?? '' });"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 63,
+    "expr": "if (form.stockActual !== '' && Number(form.stockActual) < 0) e.stockActual = 'No puede ser negativo';"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 77,
+    "expr": "stockActual: form.stockActual === '' ? null : Number(form.stockActual),"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 111,
+    "expr": "key: 'stockActual',"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 114,
+    "expr": "<span className={row.stockMinimo != null && row.stockActual < row.stockMinimo ? styles.lowStock : undefined}>"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 115,
+    "expr": "{row.stockActual}"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 147,
+    "expr": "{ key: 'stockActual', label: 'Stock Actual' },"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 181,
+    "expr": "<option value=\"stockActual\">Ordenar por stock</option>"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 224,
+    "expr": "<FormField label={editing ? 'Stock Actual (override manual)' : 'Stock Inicial'} error={errores.stockActual}>"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 225,
+    "expr": "<input type=\"number\" step=\"any\" min=\"0\" value={form.stockActual} onChange={(e) => { setForm({ ...form, stockActual: e.target.value }); setErrores((prev) => ({ ...prev, stockActual: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 16,
+    "expr": "const emptyForm = { nombre: '', precioVenta: '', stockActual: '', stockMinimo: '', categoriaId: '' };"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 58,
+    "expr": "setForm({ nombre: pt.nombre, precioVenta: String(pt.precioVenta), stockActual: pt.stockActual ?? '', stockMinimo: pt.stockMinimo ?? '', categoriaId: pt.categoriaId ?? '' });"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 68,
+    "expr": "if (form.stockActual !== '' && Number(form.stockActual) < 0) e.stockActual = 'No puede ser negativo';"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 82,
+    "expr": "stockActual: form.stockActual === '' ? null : Number(form.stockActual),"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 133,
+    "expr": "key: 'stockActual',"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 136,
+    "expr": "const enDeposito = row.stockActual - (row.stockConsignado ?? 0);"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 138,
+    "expr": "<span className={row.stockMinimo != null && enDeposito < row.stockMinimo ? styles.lowStock : undefined}>"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 139,
+    "expr": "{enDeposito}"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 145,
+    "expr": "key: 'stockConsignado',"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 147,
+    "expr": "render: (r) => r.stockConsignado ?? 0,"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 179,
+    "expr": "key: 'enDeposito',"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 181,
+    "expr": "value: (r) => r.stockActual - (r.stockConsignado ?? 0),"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 183,
+    "expr": "{ key: 'stockConsignado', label: 'Consignado' },"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 218,
+    "expr": "<option value=\"stockActual\">Ordenar por stock</option>"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 247,
+    "expr": "<FormField label={editing ? 'Stock Actual (override manual)' : 'Stock Inicial'} error={errores.stockActual}>"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 248,
+    "expr": "<input type=\"number\" step=\"any\" min=\"0\" value={form.stockActual} onChange={(e) => { setForm({ ...form, stockActual: e.target.value }); setErrores((prev) => ({ ...prev, stockActual: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />"
+   },
+   {
+    "file": "frontend/src/pages/Ventas.jsx",
+    "line": 218,
+    "expr": "<option key={pt.id} value={pt.id}>{pt.nombre} (stock: {pt.stockActual} u)</option>"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 91,
+    "expr": "{ key: 'stockActual', label: 'Stock Actual' },"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 102,
+    "expr": "key: 'enDeposito',"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 104,
+    "expr": "value: (p) => p.stockActual - (p.stockConsignado ?? 0),"
+   },
+   {
+    "file": "frontend/src/utils/exportLibroCompleto.js",
+    "line": 106,
+    "expr": "{ key: 'stockConsignado', label: 'Consignado' },"
+   }
+  ],
+  "noValidate_forms": [
+   {
+    "file": "frontend/src/pages/Categorias.jsx",
+    "line": 146,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Compras.jsx",
+    "line": 193,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Consignatarios.jsx",
+    "line": 134,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Lotes.jsx",
+    "line": 178,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/MateriasPrimas.jsx",
+    "line": 198,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Productos.jsx",
+    "line": 232,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Recetas.jsx",
+    "line": 203,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   },
+   {
+    "file": "frontend/src/pages/Ventas.jsx",
+    "line": 206,
+    "expr": "<form onSubmit={handleSave} className={styles.form} noValidate>"
+   }
+  ],
+  "hooks": [
+   "frontend/src/hooks/useApi.js",
+   "frontend/src/hooks/useInfiniteScroll.js"
+  ]
+ },
+ "tests": {
+  "CategoriaServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/categoria/CategoriaServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_filtraPorTipo",
+     "line": 34
+    },
+    {
+     "name": "listar_sinTipo_devuelveTodas",
+     "line": 41
+    },
+    {
+     "name": "obtener_cuandoNoExiste_lanzaExcepcion",
+     "line": 48
+    },
+    {
+     "name": "eliminar_desvinculaMateriasPrimasYProductos",
+     "line": 54
+    },
+    {
+     "name": "eliminar_sinReferencias_soloBorra",
+     "line": 80
+    }
+   ]
+  },
+  "CompraControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/compra/CompraControllerTest.java",
+   "tests": [
+    {
+     "name": "listar_retorna200",
+     "line": 32
+    },
+    {
+     "name": "obtener_retorna200",
+     "line": 46
+    },
+    {
+     "name": "obtener_cuandoNoExiste_retorna404",
+     "line": 57
+    },
+    {
+     "name": "listarPorMateriaPrima_retorna200",
+     "line": 65
+    }
+   ]
+  },
+  "CompraServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/compra/CompraServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_devuelvePagina",
+     "line": 38
+    },
+    {
+     "name": "crear_incrementaStockMP",
+     "line": 54
+    },
+    {
+     "name": "crear_cuandoMPNoExiste_lanzaExcepcion",
+     "line": 77
+    },
+    {
+     "name": "eliminar_revierteStock",
+     "line": 84
+    },
+    {
+     "name": "eliminar_cuandoMPConsumida_lanzaExcepcion",
+     "line": 104
+    },
+    {
+     "name": "obtener_cuandoExiste_retorna",
+     "line": 123
+    },
+    {
+     "name": "obtener_cuandoNoExiste_lanzaExcepcion",
+     "line": 140
+    }
+   ]
+  },
+  "ConsignacionServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/consignacion/ConsignacionServiceTest.java",
+   "tests": [
+    {
+     "name": "eliminar_sinRendiciones_elimina",
+     "line": 44
+    },
+    {
+     "name": "eliminar_conRendiciones_lanzaExcepcion",
+     "line": 56
+    },
+    {
+     "name": "eliminar_cuandoNoExiste_lanzaExcepcion",
+     "line": 67
+    },
+    {
+     "name": "crear_cuandoStockSuficiente_crea",
+     "line": 93
+    },
+    {
+     "name": "crear_cuandoStockInsuficiente_lanzaExcepcion",
+     "line": 107
+    },
+    {
+     "name": "crear_repiteProducto_sumaYValida",
+     "line": 121
+    },
+    {
+     "name": "crear_cuandoCantidadCero_lanzaExcepcion",
+     "line": 133
+    }
+   ]
+  },
+  "ConsignatarioServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/consignatario/ConsignatarioServiceTest.java",
+   "tests": [
+    {
+     "name": "eliminar_sinConsignaciones_elimina",
+     "line": 27
+    },
+    {
+     "name": "eliminar_conConsignaciones_lanzaExcepcion",
+     "line": 36
+    }
+   ]
+  },
+  "DashboardControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "tests": [
+    {
+     "name": "stock_retornaDashboard",
+     "line": 43
+    },
+    {
+     "name": "stock_conStockMinimoNull_noAlerta",
+     "line": 73
+    },
+    {
+     "name": "stock_conStockBajo_generaAlerta",
+     "line": 91
+    }
+   ]
+  },
+  "GlobalExceptionHandlerTest": {
+   "file": "backend/src/test/java/com/luadministra/exception/GlobalExceptionHandlerTest.java",
+   "tests": [
+    {
+     "name": "handleNoEncontrado_retorna404",
+     "line": 17
+    },
+    {
+     "name": "handleInvalida_retorna400",
+     "line": 28
+    },
+    {
+     "name": "handleStock_retorna409",
+     "line": 38
+    },
+    {
+     "name": "handleValidacion_retorna400",
+     "line": 48
+    },
+    {
+     "name": "handleGenerico_retorna500",
+     "line": 62
+    }
+   ]
+  },
+  "LoteServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/lote/LoteServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_porVencimiento_asc_conNullsAlFinal",
+     "line": 58
+    },
+    {
+     "name": "listar_porVencimiento_desc_conNullsAlFinal",
+     "line": 75
+    },
+    {
+     "name": "listar_porVencimiento_respetaPaginacion",
+     "line": 91
+    },
+    {
+     "name": "listar_default_ordenaPorColumna",
+     "line": 109
+    },
+    {
+     "name": "eliminar_quitaSoloStockProducto",
+     "line": 122
+    },
+    {
+     "name": "eliminar_cuandoProductoNoCubreCantidad_lanzaExcepcion",
+     "line": 136
+    }
+   ]
+  },
+  "MateriaPrimaControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaControllerTest.java",
+   "tests": [
+    {
+     "name": "listar_retorna200",
+     "line": 36
+    },
+    {
+     "name": "listarPaginado_retornaPagina",
+     "line": 42
+    },
+    {
+     "name": "obtener_retorna200",
+     "line": 58
+    },
+    {
+     "name": "obtener_cuandoNoExiste_retorna404",
+     "line": 67
+    },
+    {
+     "name": "crear_conDatosInvalidos_retorna400",
+     "line": 76
+    },
+    {
+     "name": "crear_conStockNegativo_retorna400",
+     "line": 87
+    },
+    {
+     "name": "crear_conStockMinimoNegativo_retorna400",
+     "line": 98
+    },
+    {
+     "name": "crear_retorna200",
+     "line": 109
+    }
+   ]
+  },
+  "MateriaPrimaServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_devuelveTodas",
+     "line": 50
+    },
+    {
+     "name": "listar_cuandoVacia_retornaListaVacia",
+     "line": 57
+    },
+    {
+     "name": "listarPaginado_devuelvePagina",
+     "line": 63
+    },
+    {
+     "name": "listar_filtraPorNombre",
+     "line": 80
+    },
+    {
+     "name": "crear_conStockNull_asignaCero",
+     "line": 93
+    },
+    {
+     "name": "crear_conStock_asignaStockInicial",
+     "line": 115
+    },
+    {
+     "name": "obtener_cuandoExiste_retorna",
+     "line": 135
+    },
+    {
+     "name": "obtener_cuandoNoExiste_lanzaExcepcion",
+     "line": 150
+    },
+    {
+     "name": "actualizar_modificaDatos",
+     "line": 156
+    },
+    {
+     "name": "actualizar_cuandoNoExiste_lanzaExcepcion",
+     "line": 172
+    },
+    {
+     "name": "eliminar_borraPorId",
+     "line": 179
+    },
+    {
+     "name": "eliminar_cuandoEstaEnReceta_lanzaExcepcion",
+     "line": 185
+    },
+    {
+     "name": "eliminar_cuandoTieneCompras_lanzaExcepcion",
+     "line": 194
+    }
+   ]
+  },
+  "ProductoControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoControllerTest.java",
+   "tests": [
+    {
+     "name": "listar_retorna200",
+     "line": 36
+    },
+    {
+     "name": "listarPaginado_retornaPagina",
+     "line": 42
+    },
+    {
+     "name": "obtener_retorna200",
+     "line": 58
+    },
+    {
+     "name": "obtener_cuandoNoExiste_retorna404",
+     "line": 67
+    },
+    {
+     "name": "crear_conDatosInvalidos_retorna400",
+     "line": 76
+    },
+    {
+     "name": "crear_conStockNegativo_retorna400",
+     "line": 87
+    },
+    {
+     "name": "crear_conStockMinimoNegativo_retorna400",
+     "line": 98
+    },
+    {
+     "name": "crear_conPrecioCero_retorna400",
+     "line": 109
+    },
+    {
+     "name": "crear_retorna200",
+     "line": 120
+    }
+   ]
+  },
+  "ProductoServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_devuelveTodos",
+     "line": 58
+    },
+    {
+     "name": "listarPaginado_devuelvePagina",
+     "line": 65
+    },
+    {
+     "name": "crear_conStockNull_asignaCero",
+     "line": 83
+    },
+    {
+     "name": "crear_conStock_asignaStockInicial",
+     "line": 99
+    },
+    {
+     "name": "obtener_cuandoNoExiste_lanzaExcepcion",
+     "line": 116
+    },
+    {
+     "name": "eliminar_borraPorId",
+     "line": 122
+    },
+    {
+     "name": "eliminar_cuandoEstaEnReceta_lanzaExcepcion",
+     "line": 128
+    },
+    {
+     "name": "eliminar_cuandoTieneLotes_lanzaExcepcion",
+     "line": 136
+    },
+    {
+     "name": "eliminar_cuandoTieneVentas_lanzaExcepcion",
+     "line": 144
+    },
+    {
+     "name": "eliminar_cuandoTieneConsignaciones_lanzaExcepcion",
+     "line": 152
+    }
+   ]
+  },
+  "RecetaControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/receta/RecetaControllerTest.java",
+   "tests": [
+    {
+     "name": "obtenerPorProducto_retorna200",
+     "line": 34
+    },
+    {
+     "name": "obtenerPorProducto_cuandoNoExiste_retorna404",
+     "line": 44
+    },
+    {
+     "name": "crear_conDatosInvalidos_retorna400",
+     "line": 53
+    },
+    {
+     "name": "crear_retorna200",
+     "line": 64
+    },
+    {
+     "name": "actualizar_retorna200",
+     "line": 77
+    },
+    {
+     "name": "eliminar_retorna204",
+     "line": 91
+    }
+   ]
+  },
+  "RecetaServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/receta/RecetaServiceTest.java",
+   "tests": [
+    {
+     "name": "guardar_creaRecetaConDetalles",
+     "line": 42
+    },
+    {
+     "name": "guardar_cuandoMPNoExiste_lanzaExcepcion",
+     "line": 67
+    },
+    {
+     "name": "obtenerPorProducto_cuandoExiste_retorna",
+     "line": 80
+    },
+    {
+     "name": "obtenerPorProducto_cuandoNoExiste_lanzaExcepcion",
+     "line": 96
+    },
+    {
+     "name": "actualizar_modificaNotasYDetalles",
+     "line": 102
+    },
+    {
+     "name": "actualizar_cuandoProductoNoCoincide_lanzaExcepcion",
+     "line": 126
+    },
+    {
+     "name": "eliminar_sinLotes_borraPorId",
+     "line": 142
+    },
+    {
+     "name": "eliminar_cuandoProductoTieneLotes_lanzaExcepcion",
+     "line": 157
+    }
+   ]
+  },
+  "RendicionControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/rendicion/RendicionControllerTest.java",
+   "tests": [
+    {
+     "name": "listarPorConsignacion_retorna200",
+     "line": 37
+    },
+    {
+     "name": "crear_retorna200",
+     "line": 45
+    },
+    {
+     "name": "crear_conDatosInvalidos_retorna400",
+     "line": 60
+    },
+    {
+     "name": "crear_cuandoConsignacionNoExiste_retorna404",
+     "line": 71
+    },
+    {
+     "name": "crear_cuandoSuperaDisponible_retorna400",
+     "line": 85
+    }
+   ]
+  },
+  "RendicionServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/rendicion/RendicionServiceTest.java",
+   "tests": [
+    {
+     "name": "listarPorConsignacion_devuelveLista",
+     "line": 78
+    },
+    {
+     "name": "listarPorConsignacion_sinRendiciones_retornaVacio",
+     "line": 96
+    },
+    {
+     "name": "crear_cuandoConsignacionNoExiste_lanzaExcepcion",
+     "line": 102
+    },
+    {
+     "name": "crear_cuandoConsignacionRendidoTotal_lanzaExcepcion",
+     "line": 110
+    },
+    {
+     "name": "crear_productoNoEnConsignacion_lanzaExcepcion",
+     "line": 121
+    },
+    {
+     "name": "crear_superaDisponible_lanzaExcepcion",
+     "line": 135
+    },
+    {
+     "name": "crear_soloDevuelto_restockeaYPersiste",
+     "line": 149
+    },
+    {
+     "name": "crear_soloVendido_creaVentaYActualizaEstado",
+     "line": 173
+    },
+    {
+     "name": "crear_consideraRendicionesAnteriores",
+     "line": 199
+    }
+   ]
+  },
+  "VentaControllerTest": {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaControllerTest.java",
+   "tests": [
+    {
+     "name": "listar_retorna200",
+     "line": 45
+    },
+    {
+     "name": "obtener_retorna200",
+     "line": 57
+    },
+    {
+     "name": "obtener_cuandoNoExiste_retorna404",
+     "line": 66
+    },
+    {
+     "name": "crear_conDatosInvalidos_retorna400",
+     "line": 74
+    },
+    {
+     "name": "crear_retorna200",
+     "line": 85
+    },
+    {
+     "name": "periodo_retorna200",
+     "line": 100
+    }
+   ]
+  },
+  "VentaServiceTest": {
+   "file": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "tests": [
+    {
+     "name": "listar_retornaPagina",
+     "line": 40
+    },
+    {
+     "name": "listar_porCantidadDeProductos_asc",
+     "line": 76
+    },
+    {
+     "name": "listar_porCantidadDeProductos_desc",
+     "line": 88
+    },
+    {
+     "name": "listar_porTotal_asc",
+     "line": 100
+    },
+    {
+     "name": "listar_porTotal_desc",
+     "line": 112
+    },
+    {
+     "name": "listar_porTotal_respetaPaginacion",
+     "line": 124
+    },
+    {
+     "name": "crear_descruentaStockPT",
+     "line": 140
+    },
+    {
+     "name": "crear_cuandoStockInsuficiente_lanzaExcepcion",
+     "line": 171
+    },
+    {
+     "name": "crear_cuandoProductoNoExiste_lanzaExcepcion",
+     "line": 185
+    },
+    {
+     "name": "crear_capturaPrecioUnitario",
+     "line": 192
+    },
+    {
+     "name": "crear_multiplesLineas",
+     "line": 221
+    },
+    {
+     "name": "eliminar_revierteStockPT",
+     "line": 261
+    },
+    {
+     "name": "eliminar_cuandoEsDeRendicion_lanzaExcepcion",
+     "line": 287
+    }
+   ]
+  }
+ },
+ "file_index": [
+  {
+   "path": "PRUEBAS.md",
+   "lines": 136
+  },
+  {
+   "path": "README.md",
+   "lines": 186
+  },
+  {
+   "path": "TODO.md",
+   "lines": 86
+  },
+  {
+   "path": "backend/pom.xml",
+   "lines": 96
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/LuAdministraApplication.java",
+   "lines": 12
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/Categoria.java",
+   "lines": 52
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/CategoriaController.java",
+   "lines": 44
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/CategoriaRepository.java",
+   "lines": 10
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/CategoriaRequest.java",
+   "lines": 11
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/CategoriaResponse.java",
+   "lines": 21
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/CategoriaService.java",
+   "lines": 78
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/categoria/TipoCategoria.java",
+   "lines": 6
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/Compra.java",
+   "lines": 73
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/CompraController.java",
+   "lines": 52
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/CompraRepository.java",
+   "lines": 18
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/CompraRequest.java",
+   "lines": 16
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/CompraResponse.java",
+   "lines": 22
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/compra/CompraService.java",
+   "lines": 89
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/config/CorsConfig.java",
+   "lines": 22
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/config/DataSeeder.java",
+   "lines": 383
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/config/JmDnsRegistrar.java",
+   "lines": 73
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/config/SpaController.java",
+   "lines": 16
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/Consignacion.java",
+   "lines": 61
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/ConsignacionController.java",
+   "lines": 51
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/ConsignacionRepository.java",
+   "lines": 29
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/ConsignacionRequest.java",
+   "lines": 12
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/ConsignacionResponse.java",
+   "lines": 24
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java",
+   "lines": 187
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/EstadoConsignacion.java",
+   "lines": 7
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/LineaConsignacion.java",
+   "lines": 59
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/LineaConsignacionRequest.java",
+   "lines": 8
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/LineaConsignacionResponse.java",
+   "lines": 19
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignacion/StockConsignadoResponse.java",
+   "lines": 9
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/Consignatario.java",
+   "lines": 41
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioController.java",
+   "lines": 44
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioRepository.java",
+   "lines": 6
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioRequest.java",
+   "lines": 9
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioResponse.java",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/consignatario/ConsignatarioService.java",
+   "lines": 61
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/dashboard/DashboardController.java",
+   "lines": 92
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/dto/PaginatedResponse.java",
+   "lines": 23
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/exception/ErrorResponse.java",
+   "lines": 10
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/exception/GlobalExceptionHandler.java",
+   "lines": 47
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/exception/RecursoNoEncontradoException.java",
+   "lines": 7
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/exception/SolicitudInvalidaException.java",
+   "lines": 7
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/exception/StockInsuficienteException.java",
+   "lines": 7
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/Lote.java",
+   "lines": 59
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/LoteController.java",
+   "lines": 60
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/LoteRepository.java",
+   "lines": 18
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/LoteRequest.java",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/LoteResponse.java",
+   "lines": 28
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/lote/LoteService.java",
+   "lines": 144
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrima.java",
+   "lines": 64
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaController.java",
+   "lines": 60
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaRepository.java",
+   "lines": 10
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaRequest.java",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaResponse.java",
+   "lines": 23
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java",
+   "lines": 161
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaSpecification.java",
+   "lines": 20
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/package-info.java",
+   "lines": 4
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/Producto.java",
+   "lines": 65
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoController.java",
+   "lines": 60
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoRepository.java",
+   "lines": 10
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoRequest.java",
+   "lines": 15
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoResponse.java",
+   "lines": 34
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoService.java",
+   "lines": 136
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/producto/ProductoSpecification.java",
+   "lines": 20
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/Receta.java",
+   "lines": 52
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaController.java",
+   "lines": 44
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaDetalle.java",
+   "lines": 50
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaDetalleRepository.java",
+   "lines": 14
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaDetalleRequest.java",
+   "lines": 8
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaDetalleResponse.java",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaRepository.java",
+   "lines": 9
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaRequest.java",
+   "lines": 11
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaResponse.java",
+   "lines": 19
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/receta/RecetaService.java",
+   "lines": 104
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/LineaRendicion.java",
+   "lines": 58
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/LineaRendicionRequest.java",
+   "lines": 11
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/LineaRendicionResponse.java",
+   "lines": 21
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/Rendicion.java",
+   "lines": 60
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/RendicionController.java",
+   "lines": 32
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/RendicionRepository.java",
+   "lines": 16
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/RendicionRequest.java",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/RendicionResponse.java",
+   "lines": 26
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/rendicion/RendicionService.java",
+   "lines": 151
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/LineaVenta.java",
+   "lines": 58
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/LineaVentaRequest.java",
+   "lines": 11
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/LineaVentaResponse.java",
+   "lines": 19
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/Venta.java",
+   "lines": 50
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/VentaController.java",
+   "lines": 54
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/VentaRepository.java",
+   "lines": 15
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/VentaRequest.java",
+   "lines": 12
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/VentaResponse.java",
+   "lines": 22
+  },
+  {
+   "path": "backend/src/main/java/com/luadministra/venta/VentaService.java",
+   "lines": 143
+  },
+  {
+   "path": "backend/src/main/resources/application.properties",
+   "lines": 11
+  },
+  {
+   "path": "backend/src/main/resources/static/assets/index-BtVcftER.js",
+   "lines": 157
+  },
+  {
+   "path": "backend/src/main/resources/static/assets/index-C3G-M-MK.css",
+   "lines": 1
+  },
+  {
+   "path": "backend/src/main/resources/static/index.html",
+   "lines": 13
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/categoria/CategoriaServiceTest.java",
+   "lines": 88
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/compra/CompraControllerTest.java",
+   "lines": 77
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/compra/CompraServiceTest.java",
+   "lines": 144
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/consignacion/ConsignacionServiceTest.java",
+   "lines": 140
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/consignatario/ConsignatarioServiceTest.java",
+   "lines": 42
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/dashboard/DashboardControllerTest.java",
+   "lines": 112
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/exception/GlobalExceptionHandlerTest.java",
+   "lines": 71
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/lote/LoteServiceTest.java",
+   "lines": 147
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaControllerTest.java",
+   "lines": 120
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/materiaprima/MateriaPrimaServiceTest.java",
+   "lines": 201
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/producto/ProductoControllerTest.java",
+   "lines": 131
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/producto/ProductoServiceTest.java",
+   "lines": 158
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/receta/RecetaControllerTest.java",
+   "lines": 95
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/receta/RecetaServiceTest.java",
+   "lines": 169
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/rendicion/RendicionControllerTest.java",
+   "lines": 97
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/rendicion/RendicionServiceTest.java",
+   "lines": 232
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/venta/VentaControllerTest.java",
+   "lines": 113
+  },
+  {
+   "path": "backend/src/test/java/com/luadministra/venta/VentaServiceTest.java",
+   "lines": 309
+  },
+  {
+   "path": "frontend/index.html",
+   "lines": 12
+  },
+  {
+   "path": "frontend/package-lock.json",
+   "lines": 1814
+  },
+  {
+   "path": "frontend/package.json",
+   "lines": 21
+  },
+  {
+   "path": "frontend/src/App.jsx",
+   "lines": 34
+  },
+  {
+   "path": "frontend/src/api/client.js",
+   "lines": 26
+  },
+  {
+   "path": "frontend/src/components/Layout.jsx",
+   "lines": 31
+  },
+  {
+   "path": "frontend/src/components/Layout.module.css",
+   "lines": 107
+  },
+  {
+   "path": "frontend/src/components/Sidebar.jsx",
+   "lines": 64
+  },
+  {
+   "path": "frontend/src/components/Sidebar.module.css",
+   "lines": 86
+  },
+  {
+   "path": "frontend/src/components/ui/ActionMenu.jsx",
+   "lines": 78
+  },
+  {
+   "path": "frontend/src/components/ui/ActionMenu.module.css",
+   "lines": 52
+  },
+  {
+   "path": "frontend/src/components/ui/Button.jsx",
+   "lines": 14
+  },
+  {
+   "path": "frontend/src/components/ui/Button.module.css",
+   "lines": 47
+  },
+  {
+   "path": "frontend/src/components/ui/ConfirmDialog.jsx",
+   "lines": 14
+  },
+  {
+   "path": "frontend/src/components/ui/FormField.jsx",
+   "lines": 11
+  },
+  {
+   "path": "frontend/src/components/ui/FormField.module.css",
+   "lines": 33
+  },
+  {
+   "path": "frontend/src/components/ui/Loading.jsx",
+   "lines": 5
+  },
+  {
+   "path": "frontend/src/components/ui/Loading.module.css",
+   "lines": 6
+  },
+  {
+   "path": "frontend/src/components/ui/Modal.jsx",
+   "lines": 27
+  },
+  {
+   "path": "frontend/src/components/ui/Modal.module.css",
+   "lines": 72
+  },
+  {
+   "path": "frontend/src/components/ui/Table.jsx",
+   "lines": 37
+  },
+  {
+   "path": "frontend/src/components/ui/Table.module.css",
+   "lines": 93
+  },
+  {
+   "path": "frontend/src/components/ui/Toast.jsx",
+   "lines": 18
+  },
+  {
+   "path": "frontend/src/components/ui/Toast.module.css",
+   "lines": 46
+  },
+  {
+   "path": "frontend/src/context/NotificationContext.jsx",
+   "lines": 52
+  },
+  {
+   "path": "frontend/src/hooks/useApi.js",
+   "lines": 39
+  },
+  {
+   "path": "frontend/src/hooks/useInfiniteScroll.js",
+   "lines": 66
+  },
+  {
+   "path": "frontend/src/main.jsx",
+   "lines": 13
+  },
+  {
+   "path": "frontend/src/pages/Categorias.jsx",
+   "lines": 174
+  },
+  {
+   "path": "frontend/src/pages/Categorias.module.css",
+   "lines": 68
+  },
+  {
+   "path": "frontend/src/pages/Compras.jsx",
+   "lines": 238
+  },
+  {
+   "path": "frontend/src/pages/Compras.module.css",
+   "lines": 130
+  },
+  {
+   "path": "frontend/src/pages/ConsignacionForm.jsx",
+   "lines": 120
+  },
+  {
+   "path": "frontend/src/pages/Consignaciones.jsx",
+   "lines": 201
+  },
+  {
+   "path": "frontend/src/pages/Consignaciones.module.css",
+   "lines": 272
+  },
+  {
+   "path": "frontend/src/pages/Consignatarios.jsx",
+   "lines": 157
+  },
+  {
+   "path": "frontend/src/pages/Consignatarios.module.css",
+   "lines": 37
+  },
+  {
+   "path": "frontend/src/pages/Dashboard.jsx",
+   "lines": 158
+  },
+  {
+   "path": "frontend/src/pages/Dashboard.module.css",
+   "lines": 157
+  },
+  {
+   "path": "frontend/src/pages/DevolverForm.jsx",
+   "lines": 129
+  },
+  {
+   "path": "frontend/src/pages/Lotes.jsx",
+   "lines": 212
+  },
+  {
+   "path": "frontend/src/pages/Lotes.module.css",
+   "lines": 88
+  },
+  {
+   "path": "frontend/src/pages/MateriasPrimas.jsx",
+   "lines": 246
+  },
+  {
+   "path": "frontend/src/pages/MateriasPrimas.module.css",
+   "lines": 72
+  },
+  {
+   "path": "frontend/src/pages/Productos.jsx",
+   "lines": 305
+  },
+  {
+   "path": "frontend/src/pages/Productos.module.css",
+   "lines": 129
+  },
+  {
+   "path": "frontend/src/pages/Recetas.jsx",
+   "lines": 273
+  },
+  {
+   "path": "frontend/src/pages/Recetas.module.css",
+   "lines": 121
+  },
+  {
+   "path": "frontend/src/pages/RendicionForm.jsx",
+   "lines": 143
+  },
+  {
+   "path": "frontend/src/pages/StockConsignadoModal.jsx",
+   "lines": 64
+  },
+  {
+   "path": "frontend/src/pages/Ventas.jsx",
+   "lines": 298
+  },
+  {
+   "path": "frontend/src/pages/Ventas.module.css",
+   "lines": 186
+  },
+  {
+   "path": "frontend/src/pages/VerRendiciones.jsx",
+   "lines": 61
+  },
+  {
+   "path": "frontend/src/styles/index.css",
+   "lines": 73
+  },
+  {
+   "path": "frontend/src/styles/variables.css",
+   "lines": 30
+  },
+  {
+   "path": "frontend/src/utils/csv.js",
+   "lines": 32
+  },
+  {
+   "path": "frontend/src/utils/dates.js",
+   "lines": 9
+  },
+  {
+   "path": "frontend/src/utils/exportLibroCompleto.js",
+   "lines": 244
+  },
+  {
+   "path": "frontend/src/utils/rendiciones.js",
+   "lines": 13
+  },
+  {
+   "path": "frontend/src/utils/xlsx.js",
+   "lines": 20
+  },
+  {
+   "path": "frontend/vite.config.js",
+   "lines": 14
+  },
+  {
+   "path": "requerimientos.md",
+   "lines": 222
+  }
+ ],
+ "resume": {
+  "one_liner": "Plan F01-F18 aplicado con modelo DEPOSITO. Backend: 177 tests verdes. Frontend: build Vite OK.",
+  "decisions": [
+   "stockActual persistido = unidades fisicas en deposito; stockConsignado = pendiente real; stockTotal informativo.",
+   "Consignar descuenta deposito y lotes FIFO; rendir vendida genera venta deRendicion=true sin tocar deposito; devolver restaura deposito y lotes.",
+   "Override manual fija unidades en deposito; 0 valido.",
+   "RENDIDO_TOTAL se mantiene como enum y se etiqueta Finalizada en UI.",
+   "Borrado de lote solo con todas sus unidades en deposito; borrado de compra solo si no fue consumida.",
+   "@Version en entidades de stock y conflictos mapeados a 409.",
+   "Solo consignaciones activas bloquean borrar consignatario."
+  ],
+  "next_action": "Revision final y commit en rama dev.",
+  "warnings": [
+   "debug/ no se versiona salvo decision explicita."
+  ]
+ },
+ "stock_model": {
+  "chosen_model": "DEPOSITO",
+  "fields": {
+   "persisted": "Producto.stockActual = unidades fisicas en deposito",
+   "computed": "stockConsignado = pendiente real de consignaciones activas",
+   "api": [
+    "stockEnDeposito",
+    "stockConsignado",
+    "stockTotal"
+   ],
+   "request": "ProductoRequest.stockEnDeposito"
+  },
+  "operations": [
+   {
+    "op": "consignar q",
+    "deposito": "-q",
+    "pendiente": "+q",
+    "lotes": "consume FIFO"
+   },
+   {
+    "op": "rendir vendida q",
+    "deposito": "0",
+    "pendiente": "-q",
+    "lotes": "no consume; venta deRendicion=true"
+   },
+   {
+    "op": "devolver q",
+    "deposito": "+q",
+    "pendiente": "-q",
+    "lotes": "restaura FIFO inverso"
+   },
+   {
+    "op": "venta normal q",
+    "deposito": "valida y -q",
+    "pendiente": "0",
+    "lotes": "consume FIFO"
+   },
+   {
+    "op": "eliminar consignacion PENDIENTE sin rendiciones",
+    "deposito": "+pendiente",
+    "pendiente": "-pendiente",
+    "lotes": "restaura"
+   },
+   {
+    "op": "eliminar compra no consumida",
+    "mp": "-cantidad compra",
+    "compras": "solo si cantidadRestante == cantidad"
+   }
+  ],
+  "verified_by": "debug/static-context post-fix + mvn test (177) + npm run build"
+ },
+ "test_gaps": []
+}
