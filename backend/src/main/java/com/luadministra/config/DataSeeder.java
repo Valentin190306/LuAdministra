@@ -414,8 +414,16 @@ public class DataSeeder {
     }
 
     private void consumirLotes(Producto producto, double cantidad) {
-        double restante = cantidad;
+        double stockActual = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
         var lotes = loteRepo.findByProductoIdOrderByFechaAscIdAsc(producto.getId());
+        double restanteTotal = lotes.stream()
+                .mapToDouble(l -> l.getCantidadRestante() != null ? l.getCantidadRestante() : 0.0)
+                .sum();
+        double noRespaldado = Math.max(0.0, stockActual + cantidad - restanteTotal);
+        double restante = Math.max(0.0, cantidad - noRespaldado);
+        if (restante <= EPSILON) {
+            return;
+        }
         for (var lote : lotes) {
             if (restante <= EPSILON) break;
             double disponible = lote.getCantidadRestante();

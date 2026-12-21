@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { todayStr } from './dates';
 import { exportExcel } from './xlsx';
 
 const estadoLabels = {
@@ -80,7 +81,7 @@ export async function exportLibroCompleto() {
     }))
   );
 
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = todayStr();
 
   exportExcel({
     'Materias Primas': {

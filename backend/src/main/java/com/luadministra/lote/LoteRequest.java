@@ -9,5 +9,5 @@ public record LoteRequest(
         @NotNull Long productoId,
         @NotNull LocalDate fecha,
         @NotNull @Positive Double cantidadFabricada,
-        @Nullable Integer diasVigencia
+        @Nullable @Positive Integer diasVigencia
 ) {}

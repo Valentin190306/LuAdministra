@@ -74,4 +74,14 @@ class CompraControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].materiaPrimaNombre").value("Aceite de Coco"));
     }
+
+    @Test
+    void crear_conPrecioMLReferenciaNegativo_retorna400() throws Exception {
+        mockMvc.perform(post("/api/compras")
+                        .contentType("application/json")
+                        .content("""
+                                {"materiaPrimaId":1,"fecha":"2025-01-15","cantidad":10,"precio":100,"precioMLReferencia":-1}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
 }

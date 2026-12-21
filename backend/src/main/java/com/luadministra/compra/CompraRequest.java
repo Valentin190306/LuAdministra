@@ -2,6 +2,7 @@ package com.luadministra.compra;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.eclipse.jdt.annotation.Nullable;
 import java.time.LocalDate;
 
@@ -12,5 +13,5 @@ public record CompraRequest(
         @NotNull @Positive Double precio,
         @Nullable String lugar,
         @Nullable String url,
-        @Nullable Double precioMLReferencia
+        @Nullable @PositiveOrZero Double precioMLReferencia
 ) {}

@@ -32,7 +32,7 @@ Reglas de movimiento:
 | Rendir vendida `q` | no cambia | `-q` | Genera venta con `deRendicion=true`; no consume lotes |
 | Devolver `q` | `+q` | `-q` | Restaura lotes FIFO inverso |
 | Venta normal `q` | valida y `-q` | no cambia | Consume lotes FIFO |
-| Override manual de stock | fija unidades en depósito (`0` es válido) | no cambia | — |
+| Override manual de stock | fija unidades en depósito (`0` es válido) | no cambia | Reconcilia lotes FIFO (producto) o remanente de compras (materia prima) en ambos sentidos |
 | Eliminar consignación `PENDIENTE` sin rendiciones | `+pendiente` | `-pendiente` | Restaura lotes |
 | Eliminar lote con todas sus unidades en depósito | descuenta el remanente del lote | no cambia | Restaura materias primas y remanente de compras usadas |
 | Eliminar compra no consumida | revierte su cantidad de la materia prima | no cambia | — |
@@ -182,7 +182,7 @@ cd backend
 mvn test
 ```
 
-177 tests (unitarios, de controlador y de integración con SQLite) cubren CRUD, validaciones anidadas, lógica de negocio, flujo completo del modelo DEPÓSITO, consumo FIFO de lotes/compras, borrado con restauración, alertas del dashboard, categorías, consignatarios y conflictos de concurrencia (`@Version` y respuesta `409`).
+191 tests (unitarios, de controlador y de integración con SQLite) cubren CRUD, validaciones anidadas, lógica de negocio, flujo completo del modelo DEPÓSITO, consumo FIFO de lotes/compras, borrado con restauración, alertas del dashboard, categorías, consignatarios y conflictos de concurrencia (`@Version` y respuesta `409`).
 
 ## Guía de prueba manual
 

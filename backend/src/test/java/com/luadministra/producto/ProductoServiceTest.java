@@ -9,6 +9,7 @@ import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.lote.LoteRepository;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.receta.RecetaRepository;
 import com.luadministra.rendicion.LineaRendicion;
 import com.luadministra.rendicion.Rendicion;
@@ -54,6 +55,9 @@ class ProductoServiceTest {
 
     @Mock
     private RendicionRepository rendicionRepository;
+
+    @Mock
+    private LoteStockService loteStockService;
 
     @InjectMocks
     private ProductoService service;
@@ -169,6 +173,25 @@ class ProductoServiceTest {
         assertEquals(0.0, result.stockEnDeposito());
         assertEquals(10.0, result.stockConsignado());
         assertEquals(10.0, result.stockTotal());
+        verify(loteStockService).consumir(existente, 7.0);
+    }
+
+    @Test
+    void actualizar_overrideSubeStock_restauraLotes() {
+        Producto existente = new Producto();
+        existente.setId(1L);
+        existente.setNombre("Jabon");
+        existente.setStockActual(2.0);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any())).thenReturn(existente);
+        when(consignacionRepository.findLineasByProductoIdAndEstadoNot(1L, EstadoConsignacion.RENDIDO_TOTAL))
+                .thenReturn(List.of());
+
+        service.actualizar(1L, new ProductoRequest("Jabon", 50.0, 8.0, 5.0, null));
+
+        assertEquals(8.0, existente.getStockActual());
+        verify(loteStockService).restaurar(existente, 6.0);
     }
 
     @Test

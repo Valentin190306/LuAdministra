@@ -32,7 +32,7 @@ const estadoOptions = [
 export default function Consignaciones() {
   const { notify, notifySuccess } = useNotify();
   const { data: consignatarios } = useApi('/consignatarios');
-  const { data: productos } = useApi('/productos');
+  const { data: productos, refetch: refetchProductos } = useApi('/productos');
   const [filterConsignatarioId, setFilterConsignatarioId] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
   const [sortBy, setSortBy] = useState('fecha');
@@ -66,10 +66,16 @@ export default function Consignaciones() {
       setDeleteTarget(null);
       notifySuccess('Consignación eliminada correctamente');
       refetch();
+      refetchProductos();
     } catch (err) {
       notify(err, 'error');
     }
   }
+
+  const handleStockChanged = () => {
+    refetch();
+    refetchProductos();
+  };
 
   const columns = [
     { key: 'id', label: 'ID' },
@@ -102,7 +108,9 @@ export default function Consignaciones() {
           items.push({ label: 'Rendir', onClick: () => setRendicionTarget(row) });
           items.push({ label: 'Devolver', onClick: () => setDevolverTarget(row) });
         }
-        items.push({ label: 'Eliminar', onClick: () => setDeleteTarget(row) });
+        if (row.estado === 'PENDIENTE') {
+          items.push({ label: 'Eliminar', onClick: () => setDeleteTarget(row) });
+        }
         return <ActionMenu actions={items} />;
       },
     },
@@ -164,19 +172,19 @@ export default function Consignaciones() {
         onClose={() => setConsignacionFormOpen(false)}
         consignatarios={consignatarios}
         productos={productos}
-        onSaved={refetch}
+        onSaved={handleStockChanged}
       />
 
       <RendicionForm
         consignacion={rendicionTarget}
         onClose={() => setRendicionTarget(null)}
-        onSaved={refetch}
+        onSaved={handleStockChanged}
       />
 
       <DevolverForm
         consignacion={devolverTarget}
         onClose={() => setDevolverTarget(null)}
-        onSaved={refetch}
+        onSaved={handleStockChanged}
       />
 
       <VerRendiciones

@@ -63,7 +63,7 @@ Checklist de funciones para probar la app a mano. Cada caso indica qué hacer y 
 - [ ] Crear con stock inicial en depósito y mínimo.
 - [ ] Sin precio / precio negativo / stock en depósito negativo → error.
 - [ ] Buscar y filtrar por categoría.
-- [ ] Editar precio/stock en depósito (override manual): fija las unidades en depósito; `0` es válido aunque haya consignado.
+- [ ] Editar precio/stock en depósito (override manual): fija las unidades en depósito; `0` es válido aunque haya consignado. El cambio se refleja en los lotes del producto (o en el remanente de compras de la materia prima) consumiendo/restaurando en orden FIFO.
 - [ ] La columna "En Depósito" muestra `stockEnDeposito` y "Consignado" el pendiente real (no el total consignado).
 - [ ] Eliminar sin dependencias → ok.
 - [ ] Eliminar con receta, lote, venta o consignación asociada → error (incluida una receta inválida/vacía).

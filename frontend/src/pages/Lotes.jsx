@@ -14,7 +14,9 @@ import { todayStr, monthAgo } from '../utils/dates';
 import { useNotify } from '../context/NotificationContext';
 import styles from './Lotes.module.css';
 
-const emptyForm = { productoId: '', fecha: todayStr(), cantidadFabricada: '', diasVigencia: '' };
+function createEmptyForm() {
+  return { productoId: '', fecha: todayStr(), cantidadFabricada: '', diasVigencia: '' };
+}
 
 export default function Lotes() {
   const { notify } = useNotify();
@@ -23,7 +25,7 @@ export default function Lotes() {
   const [desde, setDesde] = useState(monthAgo());
   const [hasta, setHasta] = useState(todayStr());
   const [usarPeriodo, setUsarPeriodo] = useState(false);
-  const { data: ptList } = useApi('/productos');
+  const { data: ptList, refetch: refetchProductos } = useApi('/productos');
 
   const buildUrl = useCallback((page, size) => {
     if (usarPeriodo) {
@@ -35,13 +37,13 @@ export default function Lotes() {
   const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(createEmptyForm);
   const [errores, setErrores] = useState({});
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const openCreate = useCallback(() => {
-    setForm(emptyForm);
+    setForm(createEmptyForm());
     setErrores({});
     setModalOpen(true);
   }, []);
@@ -67,12 +69,13 @@ export default function Lotes() {
       });
       setModalOpen(false);
       refetch();
+      refetchProductos();
     } catch (err) {
       notify(err, 'error');
     } finally {
       setSaving(false);
     }
-  }, [form, refetch]);
+  }, [form, refetch, refetchProductos]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -80,10 +83,11 @@ export default function Lotes() {
       await api.delete(`/lotes/${deleteTarget.id}`);
       setDeleteTarget(null);
       refetch();
+      refetchProductos();
     } catch (err) {
       notify(err, 'error');
     }
-  }, [deleteTarget, refetch]);
+  }, [deleteTarget, refetch, refetchProductos]);
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },

@@ -21,7 +21,7 @@ export default function Ventas() {
   const [desde, setDesde] = useState(monthAgo());
   const [hasta, setHasta] = useState(todayStr());
   const [usarPeriodo, setUsarPeriodo] = useState(false);
-  const { data: ptList } = useApi('/productos');
+  const { data: ptList, refetch: refetchProductos } = useApi('/productos');
 
   const buildUrl = useCallback((page, size) => {
     if (usarPeriodo) {
@@ -88,12 +88,13 @@ export default function Ventas() {
       });
       setModalOpen(false);
       refetch();
+      refetchProductos();
     } catch (err) {
       notify(err, 'error');
     } finally {
       setSaving(false);
     }
-  }, [fecha, lineas, refetch]);
+  }, [fecha, lineas, refetch, refetchProductos]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -101,10 +102,11 @@ export default function Ventas() {
       await api.delete(`/ventas/${deleteTarget.id}`);
       setDeleteTarget(null);
       refetch();
+      refetchProductos();
     } catch (err) {
       notify(err, 'error');
     }
-  }, [deleteTarget, refetch]);
+  }, [deleteTarget, refetch, refetchProductos]);
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },

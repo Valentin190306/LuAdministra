@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
@@ -7,12 +7,18 @@ import { useNotify } from '../context/NotificationContext';
 import { todayStr } from '../utils/dates';
 import styles from './Consignaciones.module.css';
 
-const emptyForm = { consignatarioId: '', fecha: todayStr(), productos: [{ productoId: '', cantidad: '' }] };
+function createEmptyForm() {
+  return { consignatarioId: '', fecha: todayStr(), productos: [{ productoId: '', cantidad: '' }] };
+}
 
 export default function ConsignacionForm({ isOpen, onClose, consignatarios, productos, onSaved }) {
   const { notify, notifySuccess } = useNotify();
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(createEmptyForm);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setForm(createEmptyForm());
+  }, [isOpen]);
 
   function addProducto() {
     setForm((prev) => ({
@@ -50,7 +56,7 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
           cantidad: Number(p.cantidad),
         })),
       });
-      setForm(emptyForm);
+      setForm(createEmptyForm());
       onClose();
       notifySuccess('Consignación creada correctamente');
       onSaved();
@@ -62,7 +68,7 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
   }
 
   function handleClose() {
-    setForm(emptyForm);
+    setForm(createEmptyForm());
     onClose();
   }
 

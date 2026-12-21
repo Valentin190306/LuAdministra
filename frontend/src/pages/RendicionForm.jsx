@@ -35,6 +35,10 @@ export default function RendicionForm({ consignacion, onClose, onSaved }) {
   useEffect(() => {
     if (!consignacion) return;
     let cancelled = false;
+    setMonto('');
+    setFecha(todayStr());
+    setLoading(true);
+    setProductos([]);
     async function load() {
       try {
         const rendido = await rendidoPorLinea(consignacion.id);

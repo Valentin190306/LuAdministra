@@ -9,6 +9,7 @@ import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.lote.LoteRepository;
+import com.luadministra.lote.LoteStockService;
 import com.luadministra.receta.RecetaRepository;
 import com.luadministra.rendicion.RendicionRepository;
 import com.luadministra.venta.VentaRepository;
@@ -26,6 +27,8 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class ProductoService {
 
+    private static final double EPSILON = 1e-9;
+
     private final ProductoRepository repository;
     private final CategoriaRepository categoriaRepository;
     private final ConsignacionRepository consignacionRepository;
@@ -33,6 +36,7 @@ public class ProductoService {
     private final LoteRepository loteRepository;
     private final VentaRepository ventaRepository;
     private final RendicionRepository rendicionRepository;
+    private final LoteStockService loteStockService;
 
     public ProductoService(ProductoRepository repository,
                            CategoriaRepository categoriaRepository,
@@ -40,7 +44,8 @@ public class ProductoService {
                            RecetaRepository recetaRepository,
                            LoteRepository loteRepository,
                            VentaRepository ventaRepository,
-                           RendicionRepository rendicionRepository) {
+                           RendicionRepository rendicionRepository,
+                           LoteStockService loteStockService) {
         this.repository = repository;
         this.categoriaRepository = categoriaRepository;
         this.consignacionRepository = consignacionRepository;
@@ -48,6 +53,7 @@ public class ProductoService {
         this.loteRepository = loteRepository;
         this.ventaRepository = ventaRepository;
         this.rendicionRepository = rendicionRepository;
+        this.loteStockService = loteStockService;
     }
 
     private String mapearSortBy(String sortBy) {
@@ -121,7 +127,17 @@ public class ProductoService {
         // En el modelo DEPOSITO el override manual fija unidades fisicas en deposito.
         // No se compara contra lo consignado porque stockActual ya excluye lo consignado.
         if (request.stockEnDeposito() != null) {
-            existente.setStockActual(request.stockEnDeposito());
+            double stockAnterior = existente.getStockActual() != null ? existente.getStockActual() : 0.0;
+            double stockNuevo = request.stockEnDeposito();
+            existente.setStockActual(stockNuevo);
+            // El recuento fisico debe reflejarse en los lotes para no dejar remanentes
+            // desincronizados con el stock en deposito.
+            double delta = stockNuevo - stockAnterior;
+            if (delta > EPSILON) {
+                loteStockService.restaurar(existente, delta);
+            } else if (delta < -EPSILON) {
+                loteStockService.consumir(existente, -delta);
+            }
         }
         if (request.categoriaId() != null) {
             existente.setCategoria(categoriaRepository.findById(request.categoriaId())

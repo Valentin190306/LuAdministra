@@ -14,7 +14,9 @@ import { todayStr } from '../utils/dates';
 import { useNotify } from '../context/NotificationContext';
 import styles from './Compras.module.css';
 
-const emptyForm = { materiaPrimaId: '', fecha: todayStr(), cantidad: '', precio: '', lugar: '', url: '', precioMLReferencia: '' };
+function createEmptyForm() {
+  return { materiaPrimaId: '', fecha: todayStr(), cantidad: '', precio: '', lugar: '', url: '', precioMLReferencia: '' };
+}
 
 export default function Compras() {
   const { notify } = useNotify();
@@ -31,7 +33,7 @@ export default function Compras() {
   const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(createEmptyForm);
   const [errores, setErrores] = useState({});
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -42,7 +44,7 @@ export default function Compras() {
   }, [materiasPrimas]);
 
   const openCreate = useCallback(() => {
-    setForm(emptyForm);
+    setForm(createEmptyForm());
     setErrores({});
     setModalOpen(true);
   }, []);

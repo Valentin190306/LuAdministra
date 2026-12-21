@@ -31,7 +31,16 @@ public class LoteStockService {
         if (lotes == null || lotes.isEmpty()) {
             return;
         }
-        double restante = cantidad;
+        double stockActual = producto.getStockActual() != null ? producto.getStockActual() : 0.0;
+        double restanteTotal = lotes.stream()
+                .mapToDouble(l -> l.getCantidadRestante() != null ? l.getCantidadRestante() : 0.0)
+                .sum();
+        // El stock no respaldado por lotes (stock inicial, overrides) se consume primero.
+        double noRespaldado = Math.max(0.0, stockActual + cantidad - restanteTotal);
+        double restante = Math.max(0.0, cantidad - noRespaldado);
+        if (restante <= EPSILON) {
+            return;
+        }
         List<Lote> modificados = new ArrayList<>();
         for (Lote lote : lotes) {
             if (restante <= EPSILON) break;

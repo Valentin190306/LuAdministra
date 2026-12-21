@@ -13,6 +13,7 @@ import com.luadministra.consignacion.StockConsignadoResponse;
 import com.luadministra.consignatario.ConsignatarioRequest;
 import com.luadministra.consignatario.ConsignatarioResponse;
 import com.luadministra.consignatario.ConsignatarioService;
+import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
 import com.luadministra.exception.StockInsuficienteException;
 import com.luadministra.lote.LoteRequest;
@@ -289,5 +290,99 @@ class StockDepositoIntegrationTest {
         assertEquals(3.0, compraRepository.findById(compraB.id()).orElseThrow().getCantidadRestante(), 0.001);
         assertThrows(SolicitudInvalidaException.class, () -> compraService.eliminar(compraB.id()));
         assertEquals(3.0, materiaPrimaService.obtener(mp.id()).stockActual(), 0.001);
+    }
+
+    @Test
+    void eliminarMateriaPrimaConsumidaEnLote_bloqueaAunqueSeQuiteDeLaReceta() {
+        MateriaPrimaResponse consumida = materiaPrimaService.crear(
+                new MateriaPrimaRequest("MP consumida en lote", "g", 10.0, null, null));
+        MateriaPrimaResponse reemplazo = materiaPrimaService.crear(
+                new MateriaPrimaRequest("MP reemplazo", "g", 10.0, null, null));
+        ProductoResponse producto = crearProducto("Producto MP consumida", 0.0);
+        recetaService.guardar(new RecetaRequest(producto.id(),
+                List.of(new RecetaDetalleRequest(consumida.id(), 1.0)), null));
+
+        LoteResponse lote = loteService.crear(new LoteRequest(
+                producto.id(), LocalDate.of(2026, 1, 1), 5.0, null));
+
+        // La receta deja de usar la MP, pero el lote historico sigue referenciandola.
+        recetaService.guardar(new RecetaRequest(producto.id(),
+                List.of(new RecetaDetalleRequest(reemplazo.id(), 1.0)), null));
+
+        assertThrows(SolicitudInvalidaException.class, () -> materiaPrimaService.eliminar(consumida.id()));
+        assertEquals(5.0, materiaPrimaService.obtener(consumida.id()).stockActual(), 0.001);
+
+        // Al borrar el lote se eliminan sus insumos y la MP vuelve a poder eliminarse.
+        loteService.eliminar(lote.id());
+        materiaPrimaService.eliminar(consumida.id());
+        assertThrows(RecursoNoEncontradoException.class, () -> materiaPrimaService.obtener(consumida.id()));
+    }
+
+    @Test
+    void stockInicialMasLote_ventaConsumePrimeroLoNoRespaldado() {
+        MateriaPrimaResponse mp = materiaPrimaService.crear(
+                new MateriaPrimaRequest("MP stock inicial", "g", 10.0, null, null));
+        ProductoResponse producto = crearProducto("Producto stock inicial", 10.0);
+        recetaService.guardar(new RecetaRequest(producto.id(),
+                List.of(new RecetaDetalleRequest(mp.id(), 1.0)), null));
+
+        LoteResponse lote = loteService.crear(new LoteRequest(
+                producto.id(), LocalDate.of(2026, 1, 1), 5.0, null));
+        assertEquals(15.0, productoService.obtener(producto.id()).stockEnDeposito(), 0.001);
+
+        ventaService.crear(new VentaRequest(LocalDate.of(2026, 2, 1),
+                List.of(new LineaVentaRequest(producto.id(), 3.0, null))));
+
+        // La venta sale del stock inicial (no respaldado), por lo que el lote conserva sus 5 u.
+        assertEquals(5.0, loteService.obtener(lote.id()).cantidadRestante(), 0.001);
+        loteService.eliminar(lote.id());
+        assertEquals(7.0, productoService.obtener(producto.id()).stockEnDeposito(), 0.001);
+        assertEquals(10.0, materiaPrimaService.obtener(mp.id()).stockActual(), 0.001);
+    }
+
+    @Test
+    void overrideStockProducto_reconciliaLotesEnAmbosSentidos() {
+        MateriaPrimaResponse mp = materiaPrimaService.crear(
+                new MateriaPrimaRequest("MP override lotes", "g", 20.0, null, null));
+        ProductoResponse producto = crearProducto("Producto override lotes", 0.0);
+        recetaService.guardar(new RecetaRequest(producto.id(),
+                List.of(new RecetaDetalleRequest(mp.id(), 1.0)), null));
+        LoteResponse lote1 = loteService.crear(new LoteRequest(
+                producto.id(), LocalDate.of(2026, 1, 1), 10.0, null));
+        LoteResponse lote2 = loteService.crear(new LoteRequest(
+                producto.id(), LocalDate.of(2026, 2, 1), 10.0, null));
+
+        productoService.actualizar(producto.id(),
+                new ProductoRequest("Producto override lotes", 100.0, 15.0, 5.0, null));
+        assertEquals(5.0, loteService.obtener(lote1.id()).cantidadRestante(), 0.001);
+        assertEquals(10.0, loteService.obtener(lote2.id()).cantidadRestante(), 0.001);
+
+        productoService.actualizar(producto.id(),
+                new ProductoRequest("Producto override lotes", 100.0, 25.0, 5.0, null));
+        assertEquals(10.0, loteService.obtener(lote1.id()).cantidadRestante(), 0.001);
+        assertEquals(10.0, loteService.obtener(lote2.id()).cantidadRestante(), 0.001);
+
+        loteService.eliminar(lote2.id());
+        loteService.eliminar(lote1.id());
+        assertEquals(5.0, productoService.obtener(producto.id()).stockEnDeposito(), 0.001);
+    }
+
+    @Test
+    void overrideStockMateriaPrima_reconciliaComprasEnAmbosSentidos() {
+        MateriaPrimaResponse mp = materiaPrimaService.crear(
+                new MateriaPrimaRequest("MP override compras", "g", 0.0, null, null));
+        CompraResponse compra = compraService.crear(new CompraRequest(
+                mp.id(), LocalDate.of(2026, 1, 1), 10.0, 100.0, null, null, null));
+
+        materiaPrimaService.actualizar(mp.id(),
+                new MateriaPrimaRequest("MP override compras", "g", 6.0, null, null));
+        assertEquals(6.0, compraRepository.findById(compra.id()).orElseThrow().getCantidadRestante(), 0.001);
+        assertThrows(SolicitudInvalidaException.class, () -> compraService.eliminar(compra.id()));
+
+        materiaPrimaService.actualizar(mp.id(),
+                new MateriaPrimaRequest("MP override compras", "g", 12.0, null, null));
+        assertEquals(10.0, compraRepository.findById(compra.id()).orElseThrow().getCantidadRestante(), 0.001);
+        compraService.eliminar(compra.id());
+        assertEquals(2.0, materiaPrimaService.obtener(mp.id()).stockActual(), 0.001);
     }
 }

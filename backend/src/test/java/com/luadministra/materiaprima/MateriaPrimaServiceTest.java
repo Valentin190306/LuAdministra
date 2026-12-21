@@ -6,6 +6,7 @@ import com.luadministra.compra.CompraRepository;
 import com.luadministra.dto.PaginatedResponse;
 import com.luadministra.exception.RecursoNoEncontradoException;
 import com.luadministra.exception.SolicitudInvalidaException;
+import com.luadministra.lote.LoteRepository;
 import com.luadministra.receta.RecetaDetalleRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,9 @@ class MateriaPrimaServiceTest {
 
     @Mock
     private RecetaDetalleRepository recetaDetalleRepository;
+
+    @Mock
+    private LoteRepository loteRepository;
 
     @InjectMocks
     private MateriaPrimaService service;
@@ -229,5 +233,67 @@ class MateriaPrimaServiceTest {
 
         assertThrows(SolicitudInvalidaException.class, () -> service.eliminar(1L));
         verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void eliminar_cuandoFueConsumidaEnLote_lanzaExcepcion() {
+        when(recetaDetalleRepository.countRecetasByMateriaPrimaId(1L)).thenReturn(0L);
+        when(compraRepository.countByMateriaPrimaId(1L)).thenReturn(0L);
+        when(loteRepository.countLotesByMateriaPrimaId(1L)).thenReturn(2L);
+
+        assertThrows(SolicitudInvalidaException.class, () -> service.eliminar(1L));
+        verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void actualizar_overrideBajaStock_consumeComprasFIFO() {
+        MateriaPrima existente = new MateriaPrima();
+        existente.setId(1L);
+        existente.setNombre("Original");
+        existente.setStockActual(10.0);
+
+        Compra compraVieja = compra(1L, 4.0, 4.0);
+        Compra compraNueva = compra(2L, 6.0, 6.0);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(compraRepository.findByMateriaPrimaIdOrderByFechaAscIdAsc(1L))
+                .thenReturn(List.of(compraVieja, compraNueva));
+
+        service.actualizar(1L, new MateriaPrimaRequest("Nuevo", "gramos", 3.0, null, null));
+
+        assertEquals(3.0, existente.getStockActual());
+        assertEquals(0.0, compraVieja.getCantidadRestante(), 0.001);
+        assertEquals(3.0, compraNueva.getCantidadRestante(), 0.001);
+    }
+
+    @Test
+    void actualizar_overrideSubeStock_restauraComprasEnOrdenInverso() {
+        MateriaPrima existente = new MateriaPrima();
+        existente.setId(1L);
+        existente.setNombre("Original");
+        existente.setStockActual(3.0);
+
+        Compra compraVieja = compra(1L, 4.0, 0.0);
+        Compra compraNueva = compra(2L, 6.0, 3.0);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(compraRepository.findByMateriaPrimaIdOrderByFechaAscIdAsc(1L))
+                .thenReturn(List.of(compraVieja, compraNueva));
+
+        service.actualizar(1L, new MateriaPrimaRequest("Nuevo", "gramos", 7.0, null, null));
+
+        assertEquals(7.0, existente.getStockActual());
+        assertEquals(6.0, compraNueva.getCantidadRestante(), 0.001);
+        assertEquals(1.0, compraVieja.getCantidadRestante(), 0.001);
+    }
+
+    private Compra compra(Long id, double cantidad, double restante) {
+        Compra c = new Compra();
+        c.setId(id);
+        c.setCantidad(cantidad);
+        c.setCantidadRestante(restante);
+        return c;
     }
 }

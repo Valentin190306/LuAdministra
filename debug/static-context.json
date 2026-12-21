@@ -3,18 +3,18 @@
   "generated_at": "2026-12-20T17:23:33-03:00",
   "repo_root": "/home/valentin/Proyectos/LuAdministra",
   "branch": "dev",
-  "commit": "9e79f7c",
-  "commit_subject": "feat: enhance TODO template with options considered and decision tracking for stock change management",
+  "commit": "6a8dc79",
+  "commit_subject": "Refactorización del modelo de datos",
   "dirty": true,
   "counts": {
    "files": 189,
-   "java": 109,
-   "frontend": 58,
-   "tests": 18
+   "java": 94,
+   "frontend": 57,
+   "tests": 22
   },
   "analysis_version": 3,
-  "analysis_at": "2026-12-20T18:11:51-03:00",
-  "mode": "post-fix (modelo DEPOSITO; mvn test 177/0 y npm run build OK)"
+  "analysis_at": "2026-12-21T20:37:41-03:00",
+  "mode": "post-fix + revisión estática (F19-F24 corregidos; mvn test 191/0 y npm run build OK)"
  },
  "reading_protocol": {
   "purpose": "indice compacto para reanudar debugging estatico sin releer todo el repo",
@@ -1256,6 +1256,164 @@
    "fix": "Actualizar README/PRUEBAS al modelo elegido; contar tests reales.",
    "tests": [],
    "resolution": "README y PRUEBAS actualizados al modelo DEPOSITO, 177 tests y proxy Vite configurado."
+  },
+  {
+   "id": "F19",
+   "severity": "high",
+   "status": "fixed",
+   "title": "Eliminar una materia prima usada por un lote historico viola FK lote_insumo y devuelve 500",
+   "area": "materiaprima/lote",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java:233-241",
+    "backend/src/main/java/com/luadministra/lote/LoteInsumo.java:24-28",
+    "backend/src/main/java/com/luadministra/lote/LoteRepository.java:23-24"
+   ],
+   "reachability": "UI + API",
+   "flow": "crear MP, usarla en receta, registrar lote (crea LoteInsumo), editar receta para quitar la MP y eliminar la MP -> el service solo contaba recetas y compras; el DELETE choca con la FK de lote_insumo y responde 500.",
+   "invariant": "none",
+   "fix": "Contar lotes que referencian la MP via LoteInsumo antes de eliminar y lanzar SolicitudInvalidaException controlada.",
+   "tests": [
+    "MateriaPrimaServiceTest.eliminar_cuandoFueConsumidaEnLote_lanzaExcepcion",
+    "StockDepositoIntegrationTest.eliminarMateriaPrimaConsumidaEnLote_bloqueaAunqueSeQuiteDeLaReceta"
+   ],
+   "resolution": "LoteRepository.countLotesByMateriaPrimaId agregado; MateriaPrimaService.eliminar bloquea con error 400 controlado y vuelve a permitir el borrado al eliminar el lote."
+  },
+  {
+   "id": "F20",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Consignaciones ofrece Eliminar en estados no PENDIENTE aunque el backend lo rechaza",
+   "area": "frontend/consignacion",
+   "evidence": [
+    "frontend/src/pages/Consignaciones.jsx:108-114",
+    "backend/src/main/java/com/luadministra/consignacion/ConsignacionService.java"
+   ],
+   "reachability": "UI",
+   "flow": "Consignacion RENDIDO_PARCIAL o RENDIDO_TOTAL muestra accion Eliminar; al confirmar el backend responde error porque solo permite PENDIENTE sin rendiciones.",
+   "invariant": "INV_STATE_SEMANTICS",
+   "fix": "Mostrar Eliminar solo cuando estado === PENDIENTE.",
+   "tests": [],
+   "resolution": "Accion Eliminar limitada a filas PENDIENTE en Consignaciones.jsx."
+  },
+  {
+   "id": "F21",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Listas de productos desactualizadas en Ventas, Consignaciones y Lotes tras cambios de stock",
+   "area": "frontend/stock",
+   "evidence": [
+    "frontend/src/pages/Ventas.jsx:24,91,105",
+    "frontend/src/pages/Consignaciones.jsx:35,69,75-78,175-187",
+    "frontend/src/pages/Lotes.jsx:28,72,86"
+   ],
+   "reachability": "UI",
+   "flow": "useApi(/productos) se carga una sola vez; tras venta, consignacion, rendicion, devolucion, lote o borrado el selector sigue mostrando stockEnDeposito viejo y permite intentar operaciones invalidas.",
+   "invariant": "INV_STOCK_MODEL",
+   "fix": "Invocar refetch de productos luego de cada operacion que modifica stock.",
+   "tests": [],
+   "resolution": "Ventas, Consignaciones y Lotes refrescan productos despues de guardar/eliminar; Consignaciones tambien tras rendir/devolver/consignar."
+  },
+  {
+   "id": "F22",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "Fechas por defecto en UTC y congeladas al cargar la pagina",
+   "area": "frontend/fechas",
+   "evidence": [
+    "frontend/src/utils/dates.js:1-15",
+    "frontend/src/utils/exportLibroCompleto.js:3,83",
+    "frontend/src/pages/ConsignacionForm.jsx:10-20",
+    "frontend/src/pages/Lotes.jsx:17,40,46",
+    "frontend/src/pages/Compras.jsx:17,36,47"
+   ],
+   "reachability": "UI",
+   "flow": "toISOString() usa UTC: en Argentina desde las 21:00 devuelve el dia siguiente; ademas emptyForm a nivel de modulo evalua todayStr() una sola vez al importar el modulo y la fecha queda congelada hasta recargar.",
+   "invariant": "none",
+   "fix": "Formatear fechas con componentes locales y crear el formulario vacio al abrir/resetear.",
+   "tests": [],
+   "resolution": "dates.js y exportLibroCompleto usan fecha local; ConsignacionForm/Lotes/Compras generan fecha al abrir o resetear."
+  },
+  {
+   "id": "F23",
+   "severity": "low",
+   "status": "fixed",
+   "title": "RendicionForm y DevolverForm conservan estado de la consignacion anterior",
+   "area": "frontend/consignacion",
+   "evidence": [
+    "frontend/src/pages/RendicionForm.jsx:31-44",
+    "frontend/src/pages/DevolverForm.jsx:19-29"
+   ],
+   "reachability": "UI",
+   "flow": "Abrir rendicion de consignacion A, cerrar y abrir B: monto y fecha de A se conservan; loading queda false y se muestran productos de A hasta que termina la carga de B. DevolverForm tiene el mismo problema de loading/productos.",
+   "invariant": "none",
+   "fix": "Resetear monto/fecha/loading/productos al cambiar de consignacion.",
+   "tests": [],
+   "resolution": "Ambos efectos limpian el estado al abrir otra consignacion y vuelven a loading=true."
+  },
+  {
+   "id": "F24",
+   "severity": "low",
+   "status": "fixed",
+   "title": "Faltan validaciones positivas en diasVigencia de lote y precioMLReferencia de compra",
+   "area": "validacion",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/lote/LoteRequest.java:12",
+    "backend/src/main/java/com/luadministra/compra/CompraRequest.java:16"
+   ],
+   "reachability": "API",
+   "flow": "La API aceptaba diasVigencia <= 0 (genera fechaVencimiento anterior o igual a la fabricacion) y precioMLReferencia negativo.",
+   "invariant": "INV_NESTED_VALIDATION",
+   "fix": "Agregar @Positive a diasVigencia y @PositiveOrZero a precioMLReferencia.",
+   "tests": [
+    "LoteControllerTest.crear_conDiasVigenciaNoPositivo_retorna400",
+    "CompraControllerTest.crear_conPrecioMLReferenciaNegativo_retorna400"
+   ],
+   "resolution": "DTOs validados y tests de controlador agregados."
+  },
+  {
+   "id": "F25",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "El consumo FIFO de lotes ignoraba el stock no respaldado por lotes (stock inicial u overrides)",
+   "area": "lote/stock",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/lote/LoteStockService.java:31-44",
+    "backend/src/main/java/com/luadministra/config/DataSeeder.java:416-430"
+   ],
+   "reachability": "UI + API",
+   "flow": "Producto con stock inicial 10 y lote de 5 (stock 15); vender 3 descontaba 3 del lote dejandolo en 2 y 10 unidades sin respaldo, aunque las unidades vendidas podian salir del stock inicial. Borrar luego el lote descontaba 2 en vez de 5 y quedaban 10 en vez de 7.",
+   "invariant": "INV_LOT_REMAINING",
+   "fix": "Calcular el stock no respaldado (stock previo - remanente de lotes) y consumir primero ese stock; solo el excedente toca lotes FIFO. Replicar en DataSeeder.",
+   "tests": [
+    "LoteStockServiceTest.consumir_conStockNoRespaldado_noTocaLotes",
+    "LoteStockServiceTest.consumir_cuandoExcedeLoNoRespaldado_consumeSoloElExcedente",
+    "StockDepositoIntegrationTest.stockInicialMasLote_ventaConsumePrimeroLoNoRespaldado"
+   ],
+   "resolution": "LoteStockService y DataSeeder descuentan lotes solo por el excedente sobre el stock no respaldado."
+  },
+  {
+   "id": "F26",
+   "severity": "medium",
+   "status": "fixed",
+   "title": "El override manual de stock dejaba lotes y compras desincronizados",
+   "area": "producto/materiaprima",
+   "evidence": [
+    "backend/src/main/java/com/luadministra/producto/ProductoService.java:127-141",
+    "backend/src/main/java/com/luadministra/materiaprima/MateriaPrimaService.java:156-229"
+   ],
+   "reachability": "UI + API",
+   "flow": "Editar stock en deposito sin reconciliar lotes hacia que un lote pudiera conservar unidades ya inexistentes o perder unidades restauradas; en MP, bajar el stock por debajo del remanente de compras dejaba compras enteras que no podian borrarse o que restauraban stock inexistente.",
+   "invariant": "INV_STOCK_MODEL",
+   "fix": "En producto, aplicar delta a lotes con LoteStockService (consumir/restaurar FIFO). En MP, ajustar cantidadRestante de compras FIFO en ambos sentidos. Documentar en README/PRUEBAS.",
+   "tests": [
+    "ProductoServiceTest.actualizar_overrideBajaStock_consumeLotes",
+    "ProductoServiceTest.actualizar_overrideSubeStock_restauraLotes",
+    "MateriaPrimaServiceTest.actualizar_overrideBajaStock_consumeComprasFIFO",
+    "MateriaPrimaServiceTest.actualizar_overrideSubeStock_restauraComprasEnOrdenInverso",
+    "StockDepositoIntegrationTest.overrideStockProducto_reconciliaLotesEnAmbosSentidos",
+    "StockDepositoIntegrationTest.overrideStockMateriaPrima_reconciliaComprasEnAmbosSentidos"
+   ],
+   "resolution": "Override reconciliado con lotes/compras y documentado en README y PRUEBAS."
   }
  ],
  "entities": {
@@ -6429,7 +6587,7 @@
   }
  ],
  "resume": {
-  "one_liner": "Plan F01-F18 aplicado con modelo DEPOSITO. Backend: 177 tests verdes. Frontend: build Vite OK.",
+  "one_liner": "Plan F01-F18 y hallazgos F19-F26 aplicados con modelo DEPOSITO. Backend: 191 tests verdes. Frontend: build Vite OK.",
   "decisions": [
    "stockActual persistido = unidades fisicas en deposito; stockConsignado = pendiente real; stockTotal informativo.",
    "Consignar descuenta deposito y lotes FIFO; rendir vendida genera venta deRendicion=true sin tocar deposito; devolver restaura deposito y lotes.",
@@ -6437,9 +6595,12 @@
    "RENDIDO_TOTAL se mantiene como enum y se etiqueta Finalizada en UI.",
    "Borrado de lote solo con todas sus unidades en deposito; borrado de compra solo si no fue consumida.",
    "@Version en entidades de stock y conflictos mapeados a 409.",
-   "Solo consignaciones activas bloquean borrar consignatario."
+   "Solo consignaciones activas bloquean borrar consignatario.",
+   "F19: borrar MP bloquea si esta referenciada por LoteInsumo (ademas de recetas/compras).",
+   "F20-F23: UI solo elimina consignaciones PENDIENTE, refresca productos tras operaciones de stock, usa fechas locales y resetea formularios al abrir.",
+   "F24: diasVigencia > 0 y precioMLReferencia >= 0."
   ],
-  "next_action": "Revision final y commit en rama dev.",
+  "next_action": "Revisar diff final y commit en rama dev.",
   "warnings": [
    "debug/ no se versiona salvo decision explicita."
   ]
@@ -6491,9 +6652,15 @@
     "op": "eliminar compra no consumida",
     "mp": "-cantidad compra",
     "compras": "solo si cantidadRestante == cantidad"
+   },
+   {
+    "op": "override manual de stock",
+    "deposito": "fija unidades en deposito",
+    "lotes_compras": "reconcilia lotes FIFO (producto) o compras (MP) en ambos sentidos",
+    "nota": "no altera consignado"
    }
   ],
-  "verified_by": "debug/static-context post-fix + mvn test (177) + npm run build"
+  "verified_by": "debug/static-context post-fix + revision F19-F24 + mvn test (191) + npm run build"
  },
  "test_gaps": []
 }
