@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import Table from '../components/ui/Table';
 import Button from '../components/ui/Button';
@@ -15,13 +16,23 @@ import styles from './MateriasPrimas.module.css';
 
 const emptyForm = { nombre: '', unidadMedida: '', stockActual: '', stockMinimo: '', categoriaId: '' };
 
+function validateNonNegative(value) {
+  if (value === '' || value == null) return true;
+  return Number(value) >= 0 || 'No puede ser negativo';
+}
+
 export default function MateriasPrimas() {
   const { notify } = useNotify();
+  const queryClient = useQueryClient();
   const [busqueda, setBusqueda] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('');
   const [sortBy, setSortBy] = useState('nombre');
   const [sortDir, setSortDir] = useState('asc');
-  const { data: categorias } = useApi('/categorias?tipo=MATERIA_PRIMA');
+
+  const { data: categorias } = useQuery({
+    queryKey: ['categorias', 'MATERIA_PRIMA'],
+    queryFn: () => api.get('/categorias?tipo=MATERIA_PRIMA'),
+  });
 
   const buildUrl = useCallback((page, size) => {
     const params = new URLSearchParams();
@@ -34,74 +45,86 @@ export default function MateriasPrimas() {
     return `/materias-primas?${params}`;
   }, [busqueda, filtroCategoria, sortBy, sortDir]);
 
-  const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
+  const { data, loading, hasMore, error, sentinelRef } = useInfiniteScroll(
+    ['materias-primas', { busqueda, filtroCategoria, sortBy, sortDir }],
+    buildUrl
+  );
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: emptyForm });
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => (editing
+      ? api.put(`/materias-primas/${editing.id}`, body)
+      : api.post('/materias-primas', body)),
+    onSuccess: () => {
+      setModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/materias-primas/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setForm(emptyForm);
-    setErrores({});
+    reset(emptyForm);
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
   const openEdit = useCallback((mp) => {
     setEditing(mp);
-    setForm({ nombre: mp.nombre, unidadMedida: mp.unidadMedida, stockActual: mp.stockActual ?? '', stockMinimo: mp.stockMinimo ?? '', categoriaId: mp.categoriaId ?? '' });
-    setErrores({});
+    reset({
+      nombre: mp.nombre,
+      unidadMedida: mp.unidadMedida,
+      stockActual: mp.stockActual ?? '',
+      stockMinimo: mp.stockMinimo ?? '',
+      categoriaId: mp.categoriaId ?? '',
+    });
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
-  function validar() {
-    const e = {};
-    if (!form.nombre?.trim()) e.nombre = 'Requerido';
-    if (!form.unidadMedida?.trim()) e.unidadMedida = 'Requerido';
-    if (form.stockActual !== '' && Number(form.stockActual) < 0) e.stockActual = 'No puede ser negativo';
-    if (form.stockMinimo !== '' && Number(form.stockMinimo) < 0) e.stockMinimo = 'No puede ser negativo';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  const handleSave = useCallback(async (e) => {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
+  const onSubmit = async (values) => {
+    const body = {
+      nombre: values.nombre.trim(),
+      unidadMedida: values.unidadMedida.trim(),
+      stockActual: values.stockActual === '' || values.stockActual == null ? null : Number(values.stockActual),
+      stockMinimo: values.stockMinimo === '' || values.stockMinimo == null ? null : Number(values.stockMinimo),
+      categoriaId: values.categoriaId === '' || values.categoriaId == null ? null : Number(values.categoriaId),
+    };
     try {
-      const body = {
-        nombre: form.nombre.trim(),
-        unidadMedida: form.unidadMedida.trim(),
-        stockActual: form.stockActual === '' ? null : Number(form.stockActual),
-        stockMinimo: form.stockMinimo === '' ? null : Number(form.stockMinimo),
-        categoriaId: form.categoriaId === '' ? null : Number(form.categoriaId),
-      };
-      if (editing) {
-        await api.put(`/materias-primas/${editing.id}`, body);
-      } else {
-        await api.post('/materias-primas', body);
-      }
-      setModalOpen(false);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [form, editing, refetch]);
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/materias-primas/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, refetch]);
+  };
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -195,12 +218,12 @@ export default function MateriasPrimas() {
       {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Materia Prima' : 'Nueva Materia Prima'}>
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Nombre" error={errores.nombre}>
-            <input value={form.nombre} onChange={(e) => { setForm({ ...form, nombre: e.target.value }); setErrores((prev) => ({ ...prev, nombre: undefined })); }} autoFocus />
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Nombre" error={errors.nombre?.message}>
+            <input {...register('nombre', { required: 'Requerido' })} autoFocus />
           </FormField>
-          <FormField label="Unidad de Medida" error={errores.unidadMedida}>
-            <select value={form.unidadMedida} onChange={(e) => { setForm({ ...form, unidadMedida: e.target.value }); setErrores((prev) => ({ ...prev, unidadMedida: undefined })); }}>
+          <FormField label="Unidad de Medida" error={errors.unidadMedida?.message}>
+            <select {...register('unidadMedida', { required: 'Requerido' })}>
               <option value="">Seleccionar...</option>
               <option value="gramos">gramos</option>
               <option value="kg">kg</option>
@@ -214,22 +237,33 @@ export default function MateriasPrimas() {
             </select>
           </FormField>
           <FormField label="Categoría (opcional)">
-            <select value={form.categoriaId} onChange={(e) => setForm({ ...form, categoriaId: e.target.value })}>
+            <select {...register('categoriaId')}>
               <option value="">Sin categoría</option>
               {categorias?.map((c) => (
                 <option key={c.id} value={c.id}>{c.nombre}</option>
               ))}
             </select>
           </FormField>
-          <FormField label={editing ? 'Stock Actual (override manual)' : 'Stock Inicial'} error={errores.stockActual}>
-            <input type="number" step="any" min="0" value={form.stockActual} onChange={(e) => { setForm({ ...form, stockActual: e.target.value }); setErrores((prev) => ({ ...prev, stockActual: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />
+          <FormField label={editing ? 'Stock Actual (override manual)' : 'Stock Inicial'} error={errors.stockActual?.message}>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              {...register('stockActual', { validate: validateNonNegative })}
+              placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'}
+            />
           </FormField>
-          <FormField label="Stock Mínimo (opcional)" error={errores.stockMinimo}>
-            <input type="number" step="any" min="0" value={form.stockMinimo} onChange={(e) => { setForm({ ...form, stockMinimo: e.target.value }); setErrores((prev) => ({ ...prev, stockMinimo: undefined })); }} />
+          <FormField label="Stock Mínimo (opcional)" error={errors.stockMinimo?.message}>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              {...register('stockMinimo', { validate: validateNonNegative })}
+            />
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>

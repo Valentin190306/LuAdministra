@@ -21,8 +21,7 @@
 }
 
 .menu {
-  position: fixed;
-  z-index: 100;
+  z-index: 200;
   min-width: 14rem;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -41,9 +40,11 @@
   font-size: 1.4rem;
   cursor: pointer;
   color: var(--color-text);
+  outline: none;
 }
 
-.menuItem:hover {
+.menuItem:hover,
+.menuItem[data-highlighted] {
   background: var(--color-bg);
 }
 

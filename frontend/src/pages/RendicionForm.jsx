@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import FormField from '../components/ui/FormField';
 import { useNotify } from '../context/NotificationContext';
+import { useRendicionesConsignacion } from '../hooks/useRendiciones';
 import { todayStr } from '../utils/dates';
-import { rendidoPorLinea } from '../utils/rendiciones';
+import { rendidoPorLineaDesde } from '../utils/rendiciones';
 import styles from './Consignaciones.module.css';
 
 const estadoLabels = {
@@ -14,56 +16,53 @@ const estadoLabels = {
   RENDIDO_TOTAL: 'Finalizada',
 };
 
-function emptyRendicionProductos(productos) {
-  return productos.map((p) => ({
-    lineaConsignacionId: p.id,
-    productoId: p.productoId,
-    productoNombre: p.productoNombre,
-    cantidadDespachada: p.cantidad,
-    cantidadVendida: '',
-  }));
-}
-
-export default function RendicionForm({ consignacion, onClose, onSaved }) {
+export default function RendicionForm({ consignacion, onClose }) {
   const { notify, notifySuccess } = useNotify();
+  const queryClient = useQueryClient();
   const [productos, setProductos] = useState([]);
   const [monto, setMonto] = useState('');
   const [fecha, setFecha] = useState(todayStr());
-  const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loadedKeyRef = useRef(null);
+
+  const { data: rendiciones, isLoading } = useRendicionesConsignacion(consignacion?.id);
 
   useEffect(() => {
-    if (!consignacion) return;
-    let cancelled = false;
+    if (!consignacion) {
+      loadedKeyRef.current = null;
+      setProductos([]);
+      setMonto('');
+      return;
+    }
+    if (loadedKeyRef.current === consignacion.id || isLoading) return;
+    loadedKeyRef.current = consignacion.id;
     setMonto('');
     setFecha(todayStr());
-    setLoading(true);
-    setProductos([]);
-    async function load() {
-      try {
-        const rendido = await rendidoPorLinea(consignacion.id);
-        if (!cancelled) {
-          setProductos(
-            consignacion.productos.map((p) => ({
-              lineaConsignacionId: p.id,
-              productoId: p.productoId,
-              productoNombre: p.productoNombre,
-              cantidadDespachada: p.cantidad - (rendido.get(p.id) ?? 0),
-              cantidadVendida: '',
-            }))
-          );
-        }
-      } catch {
-        if (!cancelled) {
-          setProductos(emptyRendicionProductos(consignacion.productos));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancelled = true; };
-  }, [consignacion]);
+    const rendido = rendidoPorLineaDesde(rendiciones);
+    setProductos(
+      consignacion.productos.map((p) => ({
+        lineaConsignacionId: p.id,
+        productoId: p.productoId,
+        productoNombre: p.productoNombre,
+        cantidadDespachada: p.cantidad - (rendido.get(p.id) ?? 0),
+        cantidadVendida: '',
+      }))
+    );
+  }, [consignacion, rendiciones, isLoading]);
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => api.post('/rendiciones', body),
+    onSuccess: () => {
+      onClose();
+      notifySuccess('Rendición registrada correctamente');
+      queryClient.invalidateQueries({ queryKey: ['rendiciones'] });
+      queryClient.invalidateQueries({ queryKey: ['consignaciones'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+      queryClient.invalidateQueries({ queryKey: ['ventas'] });
+      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   function updateProducto(index, value) {
     setProductos((prev) => {
@@ -77,9 +76,8 @@ export default function RendicionForm({ consignacion, onClose, onSaved }) {
     e.preventDefault();
     const valid = productos.filter((p) => Number(p.cantidadVendida) > 0);
     if (valid.length === 0) return;
-    setSaving(true);
     try {
-      await api.post('/rendiciones', {
+      await saveMutation.mutateAsync({
         consignacionId: consignacion.id,
         montoEntregado: Number(monto) || 0,
         fecha,
@@ -88,15 +86,12 @@ export default function RendicionForm({ consignacion, onClose, onSaved }) {
           cantidadVendida: Number(p.cantidadVendida) || 0,
         })),
       });
-      onClose();
-      notifySuccess('Rendición registrada correctamente');
-      onSaved();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
   }
+
+  const loading = !!consignacion && (isLoading || loadedKeyRef.current !== consignacion.id);
 
   return (
     <Modal isOpen={!!consignacion} onClose={onClose} title={`Rendición de Consignación #${consignacion?.id}`}>
@@ -137,7 +132,7 @@ export default function RendicionForm({ consignacion, onClose, onSaved }) {
             </div>
             <div className={styles.formActions}>
               <Button variant="ghost" type="button" onClick={onClose}>Cancelar</Button>
-              <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Registrar Rendición'}</Button>
+              <Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Guardando...' : 'Registrar Rendición'}</Button>
             </div>
           </form>
         </div>

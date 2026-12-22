@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import { useNotify } from '../context/NotificationContext';
+import { useRendicionesConsignacion } from '../hooks/useRendiciones';
 import { todayStr } from '../utils/dates';
-import { rendidoPorLinea } from '../utils/rendiciones';
+import { rendidoPorLineaDesde } from '../utils/rendiciones';
 import styles from './Consignaciones.module.css';
 
 const estadoLabels = {
@@ -13,50 +15,48 @@ const estadoLabels = {
   RENDIDO_TOTAL: 'Finalizada',
 };
 
-export default function DevolverForm({ consignacion, onClose, onSaved }) {
+export default function DevolverForm({ consignacion, onClose }) {
   const { notify, notifySuccess } = useNotify();
+  const queryClient = useQueryClient();
   const [productos, setProductos] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loadedKeyRef = useRef(null);
+
+  const { data: rendiciones, isLoading } = useRendicionesConsignacion(consignacion?.id);
 
   useEffect(() => {
-    if (!consignacion) return;
-    let cancelled = false;
-    setLoading(true);
-    setProductos([]);
-    async function load() {
-      try {
-        const rendido = await rendidoPorLinea(consignacion.id);
-        if (!cancelled) {
-          setProductos(
-            consignacion.productos.map((p) => ({
-              lineaConsignacionId: p.id,
-              productoId: p.productoId,
-              productoNombre: p.productoNombre,
-              cantidadDespachada: p.cantidad - (rendido.get(p.id) ?? 0),
-              cantidadDevuelta: '',
-            }))
-          );
-        }
-      } catch {
-        if (!cancelled) {
-          setProductos(
-            consignacion.productos.map((p) => ({
-              lineaConsignacionId: p.id,
-              productoId: p.productoId,
-              productoNombre: p.productoNombre,
-              cantidadDespachada: p.cantidad,
-              cantidadDevuelta: '',
-            }))
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+    if (!consignacion) {
+      loadedKeyRef.current = null;
+      setProductos([]);
+      return;
     }
-    load();
-    return () => { cancelled = true; };
-  }, [consignacion]);
+    if (loadedKeyRef.current === consignacion.id || isLoading) return;
+    loadedKeyRef.current = consignacion.id;
+    const rendido = rendidoPorLineaDesde(rendiciones);
+    setProductos(
+      consignacion.productos.map((p) => ({
+        lineaConsignacionId: p.id,
+        productoId: p.productoId,
+        productoNombre: p.productoNombre,
+        cantidadDespachada: p.cantidad - (rendido.get(p.id) ?? 0),
+        cantidadDevuelta: '',
+      }))
+    );
+  }, [consignacion, rendiciones, isLoading]);
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => api.post('/rendiciones', body),
+    onSuccess: () => {
+      onClose();
+      notifySuccess('Devolución registrada correctamente');
+      queryClient.invalidateQueries({ queryKey: ['rendiciones'] });
+      queryClient.invalidateQueries({ queryKey: ['consignaciones'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+      queryClient.invalidateQueries({ queryKey: ['ventas'] });
+      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   function updateProducto(index, value) {
     setProductos((prev) => {
@@ -70,9 +70,8 @@ export default function DevolverForm({ consignacion, onClose, onSaved }) {
     e.preventDefault();
     const valid = productos.filter((p) => Number(p.cantidadDevuelta) > 0);
     if (valid.length === 0) return;
-    setSaving(true);
     try {
-      await api.post('/rendiciones', {
+      await saveMutation.mutateAsync({
         consignacionId: consignacion.id,
         montoEntregado: 0,
         fecha: todayStr(),
@@ -82,15 +81,12 @@ export default function DevolverForm({ consignacion, onClose, onSaved }) {
           cantidadDevuelta: Number(p.cantidadDevuelta),
         })),
       });
-      onClose();
-      notifySuccess('Devolución registrada correctamente');
-      onSaved();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
   }
+
+  const loading = !!consignacion && (isLoading || loadedKeyRef.current !== consignacion.id);
 
   return (
     <Modal isOpen={!!consignacion} onClose={onClose} title={`Devolver Productos - Consignación #${consignacion?.id}`}>
@@ -121,7 +117,7 @@ export default function DevolverForm({ consignacion, onClose, onSaved }) {
             </div>
             <div className={styles.formActions}>
               <Button variant="ghost" type="button" onClick={onClose}>Cancelar</Button>
-              <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Registrar Devolución'}</Button>
+              <Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Guardando...' : 'Registrar Devolución'}</Button>
             </div>
           </form>
         </div>

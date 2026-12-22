@@ -1,85 +1,60 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 
-export function useInfiniteScroll(buildUrl, { pageSize = 50 } = {}) {
-  const [data, setData] = useState(null);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const loadingRef = useRef(false);
-  const sentinelRef = useRef(null);
-  const generationRef = useRef(0);
-  const abortRef = useRef(null);
+export function useInfiniteScroll(queryKey, buildUrl, { pageSize = 50 } = {}) {
+  const query = useInfiniteQuery({
+    queryKey: [...queryKey, { pageSize }],
+    queryFn: ({ pageParam, signal }) => api.get(buildUrl(pageParam, pageSize), { signal }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => {
+      const next = lastPage.page + 1;
+      return next < lastPage.totalPages ? next : undefined;
+    },
+  });
 
-  const fetchPage = useCallback(async (pageNum, generation, signal) => {
-    if (generation !== generationRef.current || loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const url = buildUrl(pageNum, pageSize);
-      const result = await api.get(url, { signal });
-      // Ignoramos respuestas de una consulta anterior (filtros/orden/refetch cambiados).
-      if (generation !== generationRef.current || signal?.aborted) return;
-      setData((prev) => {
-        if (pageNum === 0) return result.content;
-        const existingIds = new Set((prev ?? []).map((d) => d.id));
-        const newItems = result.content.filter((d) => !existingIds.has(d.id));
-        return [...(prev ?? []), ...newItems];
-      });
-      setPage(result.page + 1);
-      setHasMore(result.page + 1 < result.totalPages);
-    } catch (err) {
-      if (generation !== generationRef.current || signal?.aborted || err?.name === 'AbortError') return;
-      setError(err);
-    } finally {
-      if (generation === generationRef.current) {
-        setLoading(false);
-        loadingRef.current = false;
+  const data = useMemo(() => {
+    if (!query.data) return null;
+    const seen = new Set();
+    const result = [];
+    for (const page of query.data.pages) {
+      for (const item of page.content ?? []) {
+        const key = item?.id;
+        if (key != null) {
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        result.push(item);
       }
     }
-  }, [buildUrl, pageSize]);
+    return result;
+  }, [query.data]);
+
+  const sentinelRef = useRef(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 
   useEffect(() => {
-    const generation = ++generationRef.current;
-    if (abortRef.current) abortRef.current.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    loadingRef.current = false;
-    setData(null);
-    setPage(0);
-    setHasMore(true);
-    setError(null);
-    fetchPage(0, generation, controller.signal);
-
-    return () => controller.abort();
-  }, [fetchPage, refreshKey]);
-
-  useEffect(() => {
-    if (!hasMore || loading || loadingRef.current) return;
+    if (!hasNextPage || isFetchingNextPage) return;
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries[0].isIntersecting || !hasMore || loadingRef.current) return;
-        const generation = generationRef.current;
-        const controller = abortRef.current;
-        if (controller && !controller.signal.aborted) {
-          fetchPage(page, generation, controller.signal);
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage().catch(() => {});
         }
       },
       { threshold: 0.1 }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loading, page, fetchPage]);
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, data]);
 
-  const refetch = useCallback(() => {
-    setRefreshKey((k) => k + 1);
-  }, []);
-
-  return { data, loading, hasMore, error, sentinelRef, refetch };
+  return {
+    data,
+    loading: query.isFetching,
+    hasMore: query.hasNextPage,
+    error: query.error,
+    sentinelRef,
+    refetch: query.refetch,
+  };
 }

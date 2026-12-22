@@ -1,7 +1,8 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import Table from '../components/ui/Table';
 import Button from '../components/ui/Button';
 import ActionMenu from '../components/ui/ActionMenu';
@@ -22,79 +23,88 @@ const emptyForm = { nombre: '', categoriaPadreId: '' };
 
 export default function Categorias() {
   const { notify } = useNotify();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const tipo = searchParams.get('tipo') || 'MATERIA_PRIMA';
   const tipoInfo = TIPOS[tipo] || TIPOS.MATERIA_PRIMA;
 
-  const apiPath = `/categorias?tipo=${tipo}`;
-  const { data, loading, error, refetch } = useApi(apiPath);
+  const { data, isLoading: loading, error } = useQuery({
+    queryKey: ['categorias', tipo],
+    queryFn: () => api.get(`/categorias?tipo=${tipo}`),
+  });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: emptyForm });
 
   const setTipo = useCallback((newTipo) => {
     setSearchParams({ tipo: newTipo });
-  }, []);
+  }, [setSearchParams]);
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => (editing
+      ? api.put(`/categorias/${editing.id}`, body)
+      : api.post('/categorias', body)),
+    onSuccess: () => {
+      setModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: ({ id, tipo: tipoActual }) => api.delete(`/categorias/${id}?tipo=${tipoActual}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setForm(emptyForm);
-    setErrores({});
+    reset(emptyForm);
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
   const openEdit = useCallback((cat) => {
     setEditing(cat);
-    setForm({ nombre: cat.nombre, categoriaPadreId: cat.categoriaPadreId ?? '' });
-    setErrores({});
+    reset({ nombre: cat.nombre, categoriaPadreId: cat.categoriaPadreId ?? '' });
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
-  function validar() {
-    const e = {};
-    if (!form.nombre?.trim()) e.nombre = 'Requerido';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  async function handleSave(e) {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
+  const onSubmit = async (values) => {
+    const body = {
+      nombre: values.nombre.trim(),
+      categoriaPadreId: values.categoriaPadreId === '' ? null : Number(values.categoriaPadreId),
+      tipo,
+    };
     try {
-      const body = {
-        nombre: form.nombre.trim(),
-        categoriaPadreId: form.categoriaPadreId === '' ? null : Number(form.categoriaPadreId),
-        tipo,
-      };
-      if (editing) {
-        await api.put(`/categorias/${editing.id}`, { ...body, tipo });
-      } else {
-        await api.post('/categorias', body);
-      }
-      setModalOpen(false);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/categorias/${deleteTarget.id}?tipo=${tipo}`);
-      setDeleteTarget(null);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync({ id: deleteTarget.id, tipo });
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, tipo, refetch]);
+  };
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -143,12 +153,12 @@ export default function Categorias() {
       <Table columns={columns} data={data} />
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Categoría' : 'Nueva Categoría'}>
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Nombre" error={errores.nombre}>
-            <input value={form.nombre} onChange={(e) => { setForm({ ...form, nombre: e.target.value }); setErrores((prev) => ({ ...prev, nombre: undefined })); }} autoFocus />
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Nombre" error={errors.nombre?.message}>
+            <input {...register('nombre', { required: 'Requerido' })} autoFocus />
           </FormField>
           <FormField label="Categoría Padre (opcional)">
-            <select value={form.categoriaPadreId} onChange={(e) => setForm({ ...form, categoriaPadreId: e.target.value })}>
+            <select {...register('categoriaPadreId')}>
               <option value="">Ninguna (categoría raíz)</option>
               {data?.filter((c) => c.id !== editing?.id)?.map((c) => (
                 <option key={c.id} value={c.id}>{c.nombre}</option>
@@ -157,7 +167,7 @@ export default function Categorias() {
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>

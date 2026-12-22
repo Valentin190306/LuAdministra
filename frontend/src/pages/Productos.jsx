@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { useNotify } from '../context/NotificationContext';
 import Table from '../components/ui/Table';
@@ -15,13 +16,28 @@ import styles from './Productos.module.css';
 
 const emptyForm = { nombre: '', precioVenta: '', stockEnDeposito: '', stockMinimo: '', categoriaId: '' };
 
+function validateNonNegative(value) {
+  if (value === '' || value == null) return true;
+  return Number(value) >= 0 || 'No puede ser negativo';
+}
+
+function validatePositive(value) {
+  if (value === '' || value == null) return true;
+  return Number(value) > 0 || 'Debe ser mayor a 0';
+}
+
 export default function Productos() {
   const { notify } = useNotify();
+  const queryClient = useQueryClient();
   const [busqueda, setBusqueda] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('');
   const [sortBy, setSortBy] = useState('nombre');
   const [sortDir, setSortDir] = useState('asc');
-  const { data: categorias } = useApi('/categorias?tipo=PRODUCTO');
+
+  const { data: categorias } = useQuery({
+    queryKey: ['categorias', 'PRODUCTO'],
+    queryFn: () => api.get('/categorias?tipo=PRODUCTO'),
+  });
 
   const buildUrl = useCallback((page, size) => {
     const params = new URLSearchParams();
@@ -34,91 +50,100 @@ export default function Productos() {
     return `/productos?${params}`;
   }, [busqueda, filtroCategoria, sortBy, sortDir]);
 
-  const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
+  const { data, loading, hasMore, error, sentinelRef } = useInfiniteScroll(
+    ['productos', { busqueda, filtroCategoria, sortBy, sortDir }],
+    buildUrl
+  );
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-
   const [lotesModal, setLotesModal] = useState(null);
-  const [lotesData, setLotesData] = useState(null);
-  const [loadingLotes, setLoadingLotes] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: emptyForm });
+
+  const { data: lotesData, isLoading: loadingLotes } = useQuery({
+    queryKey: ['lotes', 'por-producto', lotesModal?.id],
+    queryFn: () => api.get(`/lotes/por-producto?productoId=${lotesModal.id}`),
+    enabled: !!lotesModal,
+  });
+
+  const invalidateProductoData = () => {
+    queryClient.invalidateQueries({ queryKey: ['productos'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['recetas'] });
+    queryClient.invalidateQueries({ queryKey: ['lotes'] });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => (editing
+      ? api.put(`/productos/${editing.id}`, body)
+      : api.post('/productos', body)),
+    onSuccess: () => {
+      setModalOpen(false);
+      invalidateProductoData();
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/productos/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      invalidateProductoData();
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setForm(emptyForm);
-    setErrores({});
+    reset(emptyForm);
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
   const openEdit = useCallback((pt) => {
     setEditing(pt);
-    setForm({ nombre: pt.nombre, precioVenta: String(pt.precioVenta), stockEnDeposito: pt.stockEnDeposito ?? '', stockMinimo: pt.stockMinimo ?? '', categoriaId: pt.categoriaId ?? '' });
-    setErrores({});
+    reset({
+      nombre: pt.nombre,
+      precioVenta: String(pt.precioVenta),
+      stockEnDeposito: pt.stockEnDeposito ?? '',
+      stockMinimo: pt.stockMinimo ?? '',
+      categoriaId: pt.categoriaId ?? '',
+    });
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
-  function validar() {
-    const e = {};
-    if (!form.nombre?.trim()) e.nombre = 'Requerido';
-    if (!form.precioVenta) e.precioVenta = 'Requerido';
-    else if (Number(form.precioVenta) <= 0) e.precioVenta = 'Debe ser mayor a 0';
-    if (form.stockEnDeposito !== '' && Number(form.stockEnDeposito) < 0) e.stockEnDeposito = 'No puede ser negativo';
-    if (form.stockMinimo !== '' && Number(form.stockMinimo) < 0) e.stockMinimo = 'No puede ser negativo';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  const handleSave = useCallback(async (e) => {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
+  const onSubmit = async (values) => {
+    const body = {
+      nombre: values.nombre.trim(),
+      precioVenta: Number(values.precioVenta),
+      stockEnDeposito: values.stockEnDeposito === '' || values.stockEnDeposito == null ? null : Number(values.stockEnDeposito),
+      stockMinimo: values.stockMinimo === '' || values.stockMinimo == null ? null : Number(values.stockMinimo),
+      categoriaId: values.categoriaId === '' || values.categoriaId == null ? null : Number(values.categoriaId),
+    };
     try {
-      const body = {
-        nombre: form.nombre.trim(),
-        precioVenta: Number(form.precioVenta),
-        stockEnDeposito: form.stockEnDeposito === '' ? null : Number(form.stockEnDeposito),
-        stockMinimo: form.stockMinimo === '' ? null : Number(form.stockMinimo),
-        categoriaId: form.categoriaId === '' ? null : Number(form.categoriaId),
-      };
-      if (editing) {
-        await api.put(`/productos/${editing.id}`, body);
-      } else {
-        await api.post('/productos', body);
-      }
-      setModalOpen(false);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [form, editing, refetch]);
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/productos/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, refetch]);
+  };
 
-  const openLotes = useCallback(async (pt) => {
+  const openLotes = useCallback((pt) => {
     setLotesModal(pt);
-    setLoadingLotes(true);
-    try {
-      const result = await api.get(`/lotes/por-producto?productoId=${pt.id}`);
-      setLotesData(result);
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setLoadingLotes(false);
-    }
   }, []);
 
   const columns = useMemo(() => [
@@ -222,35 +247,51 @@ export default function Productos() {
       {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Producto' : 'Nuevo Producto'}>
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Nombre / Variante" error={errores.nombre}>
-            <input value={form.nombre} onChange={(e) => { setForm({ ...form, nombre: e.target.value }); setErrores((prev) => ({ ...prev, nombre: undefined })); }} autoFocus />
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Nombre / Variante" error={errors.nombre?.message}>
+            <input {...register('nombre', { required: 'Requerido' })} autoFocus />
           </FormField>
-          <FormField label="Precio de Venta ($)" error={errores.precioVenta}>
-            <input type="number" step="any" min="0" value={form.precioVenta} onChange={(e) => { setForm({ ...form, precioVenta: e.target.value }); setErrores((prev) => ({ ...prev, precioVenta: undefined })); }} />
+          <FormField label="Precio de Venta ($)" error={errors.precioVenta?.message}>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              {...register('precioVenta', { required: 'Requerido', validate: validatePositive })}
+            />
           </FormField>
           <FormField label="Categoría (opcional)">
-            <select value={form.categoriaId} onChange={(e) => setForm({ ...form, categoriaId: e.target.value })}>
+            <select {...register('categoriaId')}>
               <option value="">Sin categoría</option>
               {categorias?.map((c) => (
                 <option key={c.id} value={c.id}>{c.nombre}</option>
               ))}
             </select>
           </FormField>
-          <FormField label={editing ? 'Stock en Depósito (override manual)' : 'Stock Inicial en Depósito'} error={errores.stockEnDeposito}>
-            <input type="number" step="any" min="0" value={form.stockEnDeposito} onChange={(e) => { setForm({ ...form, stockEnDeposito: e.target.value }); setErrores((prev) => ({ ...prev, stockEnDeposito: undefined })); }} placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'} />
+          <FormField label={editing ? 'Stock en Depósito (override manual)' : 'Stock Inicial en Depósito'} error={errors.stockEnDeposito?.message}>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              {...register('stockEnDeposito', { validate: validateNonNegative })}
+              placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'}
+            />
           </FormField>
-          <FormField label="Stock Mínimo (opcional)" error={errores.stockMinimo}>
-            <input type="number" step="any" min="0" value={form.stockMinimo} onChange={(e) => { setForm({ ...form, stockMinimo: e.target.value }); setErrores((prev) => ({ ...prev, stockMinimo: undefined })); }} />
+          <FormField label="Stock Mínimo (opcional)" error={errors.stockMinimo?.message}>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              {...register('stockMinimo', { validate: validateNonNegative })}
+            />
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>
 
-      <Modal isOpen={!!lotesModal} onClose={() => { setLotesModal(null); setLotesData(null); }} title={`Vencimientos - ${lotesModal?.nombre}`}>
+      <Modal isOpen={!!lotesModal} onClose={() => setLotesModal(null)} title={`Vencimientos - ${lotesModal?.nombre}`}>
         {loadingLotes ? <Loading /> : (
           lotesData && lotesData.length > 0 ? (
             <table className={styles.lotesTable}>

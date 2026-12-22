@@ -1,38 +1,14 @@
-import { useState, useEffect } from 'react';
-import { api } from '../api/client';
 import Modal from '../components/ui/Modal';
 import Loading from '../components/ui/Loading';
+import { useRendicionesConsignacion } from '../hooks/useRendiciones';
 import styles from './Consignaciones.module.css';
 
 export default function VerRendiciones({ consignacion, onClose }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!consignacion) return;
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      try {
-        const result = await api.get(`/rendiciones/consignacion/${consignacion.id}`);
-        if (!cancelled) setData(result);
-      } catch {
-        // silently fail
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancelled = true; };
-  }, [consignacion]);
-
-  function handleClose() {
-    setData(null);
-    onClose();
-  }
+  const { data, isLoading } = useRendicionesConsignacion(consignacion?.id);
+  const loading = !!consignacion && isLoading;
 
   return (
-    <Modal isOpen={!!consignacion} onClose={handleClose} title={`Rendiciones - Consignación #${consignacion?.id}`}>
+    <Modal isOpen={!!consignacion} onClose={onClose} title={`Rendiciones - Consignación #${consignacion?.id}`}>
       {loading ? <Loading /> : (
         data && data.length > 0 ? (
           <div className={styles.rendicionesList}>

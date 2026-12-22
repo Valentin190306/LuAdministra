@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { useNotify } from '../context/NotificationContext';
 import Loading from '../components/ui/Loading';
@@ -8,21 +9,17 @@ import styles from './Dashboard.module.css';
 
 export default function Dashboard() {
   const { notify } = useNotify();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
   const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    api.get('/dashboard/stock')
-      .then(setData)
-      .catch(setError);
-  }, []);
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['dashboard'],
+    queryFn: () => api.get('/dashboard/stock'),
+  });
 
   if (error) return <p className={styles.errorMsg}>Error: {error.message}</p>;
-  if (!data) return <Loading />;
+  if (isLoading || !data) return <Loading />;
 
   const { materiasPrimas, productos, alertasMP, alertasProductos, alertasVencimiento } = data;
-  const productosTerminados = productos ?? [];
 
   const handleExportAll = async () => {
     setExporting(true);

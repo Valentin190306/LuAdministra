@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import Table from '../components/ui/Table';
 import Button from '../components/ui/Button';
@@ -20,7 +21,13 @@ function createEmptyForm() {
 
 export default function Compras() {
   const { notify } = useNotify();
-  const { data: materiasPrimas } = useApi('/materias-primas');
+  const queryClient = useQueryClient();
+
+  const { data: materiasPrimas } = useQuery({
+    queryKey: ['materias-primas'],
+    queryFn: () => api.get('/materias-primas'),
+  });
+
   const [filterMpId, setFilterMpId] = useState('');
   const [sortBy, setSortBy] = useState('fecha');
   const [sortDir, setSortDir] = useState('desc');
@@ -30,13 +37,42 @@ export default function Compras() {
     return `${base}?page=${page}&size=${size}&sortBy=${sortBy}&sortDir=${sortDir}`;
   }, [filterMpId, sortBy, sortDir]);
 
-  const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
+  const { data, loading, hasMore, error, sentinelRef } = useInfiniteScroll(
+    ['compras', { filterMpId, sortBy, sortDir }],
+    buildUrl
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState(createEmptyForm);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: createEmptyForm() });
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => api.post('/compras', body),
+    onSuccess: () => {
+      setModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['compras'] });
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/compras/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['compras'] });
+      queryClient.invalidateQueries({ queryKey: ['materias-primas'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const mpOptions = useMemo(() => {
     if (!materiasPrimas) return [];
@@ -44,54 +80,35 @@ export default function Compras() {
   }, [materiasPrimas]);
 
   const openCreate = useCallback(() => {
-    setForm(createEmptyForm());
-    setErrores({});
+    reset(createEmptyForm());
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
-  function validar() {
-    const e = {};
-    if (!form.materiaPrimaId) e.materiaPrimaId = 'Requerido';
-    if (!form.cantidad) e.cantidad = 'Requerido';
-    if (!form.precio) e.precio = 'Requerido';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  const handleSave = useCallback(async (e) => {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
+  const onSubmit = async (values) => {
+    const body = {
+      materiaPrimaId: Number(values.materiaPrimaId),
+      fecha: values.fecha,
+      cantidad: Number(values.cantidad),
+      precio: Number(values.precio),
+      lugar: values.lugar.trim() || null,
+      url: values.url.trim() || null,
+      precioMLReferencia: values.precioMLReferencia ? Number(values.precioMLReferencia) : null,
+    };
     try {
-      const body = {
-        materiaPrimaId: Number(form.materiaPrimaId),
-        fecha: form.fecha,
-        cantidad: Number(form.cantidad),
-        precio: Number(form.precio),
-        lugar: form.lugar.trim() || null,
-        url: form.url.trim() || null,
-        precioMLReferencia: form.precioMLReferencia ? Number(form.precioMLReferencia) : null,
-      };
-      await api.post('/compras', body);
-      setModalOpen(false);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [form, refetch]);
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/compras/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      refetch();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, refetch]);
+  };
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -192,9 +209,9 @@ export default function Compras() {
       )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Nueva Compra">
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Materia Prima" error={errores.materiaPrimaId}>
-            <select value={form.materiaPrimaId} onChange={(e) => { setForm({ ...form, materiaPrimaId: e.target.value }); setErrores((prev) => ({ ...prev, materiaPrimaId: undefined })); }}>
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Materia Prima" error={errors.materiaPrimaId?.message}>
+            <select {...register('materiaPrimaId', { required: 'Requerido' })}>
               <option value="">Seleccionar...</option>
               {materiasPrimas?.map((mp) => (
                 <option key={mp.id} value={mp.id}>{mp.nombre}</option>
@@ -202,28 +219,28 @@ export default function Compras() {
             </select>
           </FormField>
           <FormField label="Fecha">
-            <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+            <input type="date" {...register('fecha')} />
           </FormField>
           <div className={styles.row}>
-            <FormField label="Cantidad" error={errores.cantidad}>
-              <input type="number" step="any" min="0" value={form.cantidad} onChange={(e) => { setForm({ ...form, cantidad: e.target.value }); setErrores((prev) => ({ ...prev, cantidad: undefined })); }} />
+            <FormField label="Cantidad" error={errors.cantidad?.message}>
+              <input type="number" step="any" min="0" {...register('cantidad', { required: 'Requerido' })} />
             </FormField>
-            <FormField label="Precio ($)" error={errores.precio}>
-              <input type="number" step="any" min="0" value={form.precio} onChange={(e) => { setForm({ ...form, precio: e.target.value }); setErrores((prev) => ({ ...prev, precio: undefined })); }} />
+            <FormField label="Precio ($)" error={errors.precio?.message}>
+              <input type="number" step="any" min="0" {...register('precio', { required: 'Requerido' })} />
             </FormField>
           </div>
           <FormField label="Lugar / Proveedor (opcional)">
-            <input value={form.lugar} onChange={(e) => setForm({ ...form, lugar: e.target.value })} placeholder="ej. Mercado Central" />
+            <input {...register('lugar')} placeholder="ej. Mercado Central" />
           </FormField>
           <FormField label="Link a la página del producto (opcional)">
-            <input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://ejemplo.com/producto" />
+            <input type="url" {...register('url')} placeholder="https://ejemplo.com/producto" />
           </FormField>
           <FormField label="Precio ML de referencia ($) (opcional)">
-            <input type="number" step="any" min="0" value={form.precioMLReferencia} onChange={(e) => setForm({ ...form, precioMLReferencia: e.target.value })} placeholder="ej. 19949" />
+            <input type="number" step="any" min="0" {...register('precioMLReferencia')} placeholder="ej. 19949" />
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>

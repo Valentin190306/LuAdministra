@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
 import Table from '../components/ui/Table';
 import Button from '../components/ui/Button';
@@ -15,86 +17,76 @@ const emptyForm = { nombre: '', contacto: '' };
 
 export default function Consignatarios() {
   const { notify } = useNotify();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await api.get('/consignatarios');
-      setData(result);
-      setError(null);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { data, isLoading: loading, error } = useQuery({
+    queryKey: ['consignatarios'],
+    queryFn: () => api.get('/consignatarios'),
+  });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: emptyForm });
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => (editing
+      ? api.put(`/consignatarios/${editing.id}`, body)
+      : api.post('/consignatarios', body)),
+    onSuccess: () => {
+      setModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['consignatarios'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/consignatarios/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['consignatarios'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setForm(emptyForm);
-    setErrores({});
+    reset(emptyForm);
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
   const openEdit = useCallback((c) => {
     setEditing(c);
-    setForm({ nombre: c.nombre, contacto: c.contacto ?? '' });
-    setErrores({});
+    reset({ nombre: c.nombre, contacto: c.contacto ?? '' });
     setModalOpen(true);
-  }, []);
+  }, [reset]);
 
-  function validar() {
-    const e = {};
-    if (!form.nombre?.trim()) e.nombre = 'Requerido';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  const handleSave = useCallback(async (e) => {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
+  const onSubmit = async (values) => {
+    const body = {
+      nombre: values.nombre.trim(),
+      contacto: values.contacto.trim() || null,
+    };
     try {
-      const body = {
-        nombre: form.nombre.trim(),
-        contacto: form.contacto.trim() || null,
-      };
-      if (editing) {
-        await api.put(`/consignatarios/${editing.id}`, body);
-      } else {
-        await api.post('/consignatarios', body);
-      }
-      setModalOpen(false);
-      fetchData();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [form, editing, fetchData]);
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/consignatarios/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      fetchData();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, fetchData]);
+  };
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -131,16 +123,16 @@ export default function Consignatarios() {
       <Table columns={columns} data={data} emptyMessage="No hay consignatarios registrados" />
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Consignatario' : 'Nuevo Consignatario'}>
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Nombre" error={errores.nombre}>
-            <input value={form.nombre} onChange={(e) => { setForm({ ...form, nombre: e.target.value }); setErrores((prev) => ({ ...prev, nombre: undefined })); }} autoFocus />
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Nombre" error={errors.nombre?.message}>
+            <input {...register('nombre', { required: 'Requerido' })} autoFocus />
           </FormField>
           <FormField label="Contacto (opcional)">
-            <input value={form.contacto} onChange={(e) => setForm({ ...form, contacto: e.target.value })} placeholder="Teléfono, email, etc." />
+            <input {...register('contacto')} placeholder="Teléfono, email, etc." />
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>

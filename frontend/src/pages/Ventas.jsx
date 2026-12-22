@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm, useFieldArray } from 'react-hook-form';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import Table from '../components/ui/Table';
 import Button from '../components/ui/Button';
@@ -14,14 +15,23 @@ import { todayStr, monthAgo } from '../utils/dates';
 import { useNotify } from '../context/NotificationContext';
 import styles from './Ventas.module.css';
 
+function createEmptyForm() {
+  return { fecha: todayStr(), lineas: [{ productoId: '', cantidad: '' }] };
+}
+
 export default function Ventas() {
   const { notify } = useNotify();
+  const queryClient = useQueryClient();
   const [sortBy, setSortBy] = useState('fecha');
   const [sortDir, setSortDir] = useState('desc');
   const [desde, setDesde] = useState(monthAgo());
   const [hasta, setHasta] = useState(todayStr());
   const [usarPeriodo, setUsarPeriodo] = useState(false);
-  const { data: ptList, refetch: refetchProductos } = useApi('/productos');
+
+  const { data: ptList } = useQuery({
+    queryKey: ['productos'],
+    queryFn: () => api.get('/productos'),
+  });
 
   const buildUrl = useCallback((page, size) => {
     if (usarPeriodo) {
@@ -30,83 +40,97 @@ export default function Ventas() {
     return `/ventas?page=${page}&size=${size}&sortBy=${sortBy}&sortDir=${sortDir}`;
   }, [sortBy, sortDir, usarPeriodo, desde, hasta]);
 
-  const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
+  const { data, loading, hasMore, error, sentinelRef } = useInfiniteScroll(
+    ['ventas', { sortBy, sortDir, usarPeriodo, desde, hasta }],
+    buildUrl
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [fecha, setFecha] = useState(todayStr());
-  const [lineas, setLineas] = useState([{ productoId: '', cantidad: '' }]);
-  const [errores, setErrores] = useState({});
-  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [detailVenta, setDetailVenta] = useState(null);
 
+  const {
+    register,
+    handleSubmit,
+    reset,
+    control,
+    setError,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: createEmptyForm() });
+
+  const { fields, append, remove } = useFieldArray({ control, name: 'lineas' });
+
+  const invalidateVentaData = () => {
+    queryClient.invalidateQueries({ queryKey: ['ventas'] });
+    queryClient.invalidateQueries({ queryKey: ['productos'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['lotes'] });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: (body) => api.post('/ventas', body),
+    onSuccess: () => {
+      setModalOpen(false);
+      invalidateVentaData();
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/ventas/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      invalidateVentaData();
+    },
+    onError: (err) => notify(err, 'error'),
+  });
+
   const openCreate = useCallback(() => {
-    setFecha(todayStr());
-    setLineas([{ productoId: '', cantidad: '' }]);
-    setErrores({});
+    reset(createEmptyForm());
+    clearErrors();
     setModalOpen(true);
-  }, []);
+  }, [reset, clearErrors]);
 
   const addLinea = useCallback(() => {
-    setLineas((prev) => [...prev, { productoId: '', cantidad: '' }]);
-  }, []);
-
-  const updateLinea = useCallback((index, field, value) => {
-    setLineas((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
-      return next;
-    });
-    setErrores((prev) => ({ ...prev, lineas: undefined }));
-  }, []);
+    append({ productoId: '', cantidad: '' });
+    clearErrors('lineas');
+  }, [append, clearErrors]);
 
   const removeLinea = useCallback((index) => {
-    setLineas((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+    remove(index);
+    clearErrors('lineas');
+  }, [remove, clearErrors]);
 
-  function validar() {
-    const e = {};
-    if (!fecha) e.fecha = 'Requerido';
-    const valid = lineas.filter((l) => l.productoId && l.cantidad);
-    if (valid.length === 0) e.lineas = 'Agregue al menos un producto con cantidad';
-    setErrores(e);
-    return Object.keys(e).length === 0;
-  }
-
-  const handleSave = useCallback(async (e) => {
-    e.preventDefault();
-    if (!validar()) return;
-    setSaving(true);
-    try {
-      const valid = lineas.filter((l) => l.productoId && l.cantidad);
-      await api.post('/ventas', {
-        fecha,
-        lineas: valid.map((l) => ({
-          productoId: Number(l.productoId),
-          cantidad: Number(l.cantidad),
-        })),
-      });
-      setModalOpen(false);
-      refetch();
-      refetchProductos();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
+  const onSubmit = async (values) => {
+    const valid = (values.lineas ?? []).filter((l) => l.productoId && l.cantidad);
+    if (valid.length === 0) {
+      setError('lineas', { type: 'manual', message: 'Agregue al menos un producto con cantidad' });
+      return;
     }
-  }, [fecha, lineas, refetch, refetchProductos]);
+    clearErrors('lineas');
+    const body = {
+      fecha: values.fecha,
+      lineas: valid.map((l) => ({
+        productoId: Number(l.productoId),
+        cantidad: Number(l.cantidad),
+      })),
+    };
+    try {
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
+    }
+  };
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/ventas/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      refetch();
-      refetchProductos();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
-  }, [deleteTarget, refetch, refetchProductos]);
+  };
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -205,47 +229,56 @@ export default function Ventas() {
       {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Registrar Venta">
-        <form onSubmit={handleSave} className={styles.form} noValidate>
-          <FormField label="Fecha" error={errores.fecha}>
-            <input type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setErrores((prev) => ({ ...prev, fecha: undefined })); }} />
+        <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+          <FormField label="Fecha" error={errors.fecha?.message}>
+            <input type="date" {...register('fecha', { required: 'Requerido' })} />
           </FormField>
 
           <div className={styles.lineasContainer}>
-            {lineas.map((l, i) => (
-              <div key={i} className={styles.lineaRow}>
-                <FormField label={i === 0 ? 'Producto Terminado' : undefined}>
-                  <select value={l.productoId} onChange={(e) => updateLinea(i, 'productoId', e.target.value)}>
-                    <option value="">Seleccionar...</option>
-                    {ptList?.map((pt) => (
-                      <option key={pt.id} value={pt.id}>{pt.nombre} (stock en depósito: {pt.stockEnDeposito} u)</option>
-                    ))}
-                  </select>
-                </FormField>
-                <FormField label={i === 0 ? 'Cantidad' : undefined}>
-                  <div className={styles.cantidadRow}>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={l.cantidad}
-                      onChange={(e) => updateLinea(i, 'cantidad', e.target.value)}
-                    />
-                    {lineas.length > 1 && (
-                      <button type="button" className={styles.removeBtn} onClick={() => removeLinea(i)} aria-label="Eliminar">&times;</button>
-                    )}
-                  </div>
-                </FormField>
-              </div>
-            ))}
+            {fields.map((field, i) => {
+              const productoReg = register(`lineas.${i}.productoId`);
+              const cantidadReg = register(`lineas.${i}.cantidad`);
+              return (
+                <div key={field.id} className={styles.lineaRow}>
+                  <FormField label={i === 0 ? 'Producto Terminado' : undefined}>
+                    <select
+                      {...productoReg}
+                      onChange={(e) => { productoReg.onChange(e); clearErrors('lineas'); }}
+                    >
+                      <option value="">Seleccionar...</option>
+                      {ptList?.map((pt) => (
+                        <option key={pt.id} value={pt.id}>{pt.nombre} (stock en depósito: {pt.stockEnDeposito} u)</option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label={i === 0 ? 'Cantidad' : undefined}>
+                    <div className={styles.cantidadRow}>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        {...cantidadReg}
+                        onChange={(e) => { cantidadReg.onChange(e); clearErrors('lineas'); }}
+                      />
+                      {fields.length > 1 && (
+                        <button type="button" className={styles.removeBtn} onClick={() => removeLinea(i)} aria-label="Eliminar">&times;</button>
+                      )}
+                    </div>
+                  </FormField>
+                </div>
+              );
+            })}
           </div>
 
-          {errores.lineas && <p className={styles.errorMsg}>{errores.lineas}</p>}
+          {(errors.lineas?.root?.message ?? errors.lineas?.message) && (
+            <p className={styles.errorMsg}>{errors.lineas?.root?.message ?? errors.lineas?.message}</p>
+          )}
 
           <Button variant="ghost" type="button" onClick={addLinea}>+ Agregar producto</Button>
 
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </form>
       </Modal>

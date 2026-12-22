@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm, useFieldArray } from 'react-hook-form';
 import { api } from '../api/client';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
@@ -11,114 +13,126 @@ function createEmptyForm() {
   return { consignatarioId: '', fecha: todayStr(), productos: [{ productoId: '', cantidad: '' }] };
 }
 
-export default function ConsignacionForm({ isOpen, onClose, consignatarios, productos, onSaved }) {
+export default function ConsignacionForm({ isOpen, onClose, consignatarios, productos }) {
   const { notify, notifySuccess } = useNotify();
-  const [form, setForm] = useState(createEmptyForm);
-  const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: createEmptyForm() });
+
+  const { fields, append, remove } = useFieldArray({ control, name: 'productos' });
 
   useEffect(() => {
-    if (isOpen) setForm(createEmptyForm());
-  }, [isOpen]);
+    if (isOpen) {
+      reset(createEmptyForm());
+      clearErrors();
+    }
+  }, [isOpen, reset, clearErrors]);
 
-  function addProducto() {
-    setForm((prev) => ({
-      ...prev,
-      productos: [...prev.productos, { productoId: '', cantidad: '' }],
-    }));
-  }
-
-  function updateProducto(index, field, value) {
-    setForm((prev) => {
-      const next = { ...prev, productos: [...prev.productos] };
-      next.productos[index] = { ...next.productos[index], [field]: value };
-      return next;
-    });
-  }
-
-  function removeProducto(index) {
-    setForm((prev) => ({
-      ...prev,
-      productos: prev.productos.filter((_, i) => i !== index),
-    }));
-  }
-
-  async function handleSave(e) {
-    e.preventDefault();
-    const valid = form.productos.filter((p) => p.productoId && p.cantidad);
-    if (!form.consignatarioId || valid.length === 0) return;
-    setSaving(true);
-    try {
-      await api.post('/consignaciones', {
-        consignatarioId: Number(form.consignatarioId),
-        fecha: form.fecha,
-        productos: valid.map((p) => ({
-          productoId: Number(p.productoId),
-          cantidad: Number(p.cantidad),
-        })),
-      });
-      setForm(createEmptyForm());
+  const saveMutation = useMutation({
+    mutationFn: (body) => api.post('/consignaciones', body),
+    onSuccess: () => {
       onClose();
       notifySuccess('Consignación creada correctamente');
-      onSaved();
-    } catch (err) {
-      notify(err, 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
+      queryClient.invalidateQueries({ queryKey: ['consignaciones'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
-  function handleClose() {
-    setForm(createEmptyForm());
-    onClose();
-  }
+  const addProducto = useCallback(() => {
+    append({ productoId: '', cantidad: '' });
+    clearErrors('productos');
+  }, [append, clearErrors]);
+
+  const removeProducto = useCallback((index) => {
+    remove(index);
+    clearErrors('productos');
+  }, [remove, clearErrors]);
+
+  const onSubmit = async (values) => {
+    const valid = (values.productos ?? []).filter((p) => p.productoId && p.cantidad);
+    if (valid.length === 0) {
+      setError('productos', { type: 'manual', message: 'Agregue al menos un producto con cantidad' });
+      return;
+    }
+    clearErrors('productos');
+    const body = {
+      consignatarioId: Number(values.consignatarioId),
+      fecha: values.fecha,
+      productos: valid.map((p) => ({
+        productoId: Number(p.productoId),
+        cantidad: Number(p.cantidad),
+      })),
+    };
+    try {
+      await saveMutation.mutateAsync(body);
+    } catch {
+      // El error se notifica desde onError de la mutación.
+    }
+  };
+
+  const productosError = errors.productos?.root?.message ?? errors.productos?.message;
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Nueva Consignación">
-      <form onSubmit={handleSave} className={styles.form}>
-        <FormField label="Consignataria">
-          <select value={form.consignatarioId} onChange={(e) => setForm({ ...form, consignatarioId: e.target.value })} required>
+    <Modal isOpen={isOpen} onClose={onClose} title="Nueva Consignación">
+      <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+        <FormField label="Consignataria" error={errors.consignatarioId?.message}>
+          <select {...register('consignatarioId', { required: 'Requerido' })}>
             <option value="">Seleccionar...</option>
             {consignatarios?.map((c) => (
               <option key={c.id} value={c.id}>{c.nombre}</option>
             ))}
           </select>
         </FormField>
-        <FormField label="Fecha">
-          <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} required />
+        <FormField label="Fecha" error={errors.fecha?.message}>
+          <input type="date" {...register('fecha', { required: 'Requerido' })} />
         </FormField>
         <div className={styles.productosSection}>
           <label className={styles.sectionLabel}>Productos</label>
-          {form.productos.map((p, i) => (
-            <div key={i} className={styles.productoRow}>
-              <select
-                value={p.productoId}
-                onChange={(e) => updateProducto(i, 'productoId', e.target.value)}
-                required
-              >
-                <option value="">Seleccionar...</option>
-                {productos?.map((pt) => (
-                  <option key={pt.id} value={pt.id}>{pt.nombre} (disponible: {pt.stockEnDeposito} u)</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                placeholder="Cantidad"
-                value={p.cantidad}
-                onChange={(e) => updateProducto(i, 'cantidad', e.target.value)}
-                required
-              />
-              {form.productos.length > 1 && (
-                <button type="button" className={styles.removeBtn} onClick={() => removeProducto(i)} aria-label="Eliminar">&times;</button>
-              )}
-            </div>
-          ))}
+          {fields.map((field, i) => {
+            const productoReg = register(`productos.${i}.productoId`);
+            const cantidadReg = register(`productos.${i}.cantidad`);
+            return (
+              <div key={field.id} className={styles.productoRow}>
+                <select
+                  {...productoReg}
+                  onChange={(e) => { productoReg.onChange(e); clearErrors('productos'); }}
+                >
+                  <option value="">Seleccionar...</option>
+                  {productos?.map((pt) => (
+                    <option key={pt.id} value={pt.id}>{pt.nombre} (disponible: {pt.stockEnDeposito} u)</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="Cantidad"
+                  {...cantidadReg}
+                  onChange={(e) => { cantidadReg.onChange(e); clearErrors('productos'); }}
+                />
+                {fields.length > 1 && (
+                  <button type="button" className={styles.removeBtn} onClick={() => removeProducto(i)} aria-label="Eliminar">&times;</button>
+                )}
+              </div>
+            );
+          })}
+          {productosError && <p className={styles.errorMsg}>{productosError}</p>}
           <Button variant="ghost" type="button" onClick={addProducto}>+ Agregar producto</Button>
         </div>
         <div className={styles.formActions}>
-          <Button variant="ghost" type="button" onClick={handleClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
+          <Button variant="ghost" type="button" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
         </div>
       </form>
     </Modal>

@@ -83,7 +83,7 @@ export async function exportLibroCompleto() {
 
   const dateStr = todayStr();
 
-  exportExcel({
+  await exportExcel({
     'Materias Primas': {
       columns: [
         { key: 'nombre', label: 'Nombre' },

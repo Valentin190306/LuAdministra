@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { useApi } from '../hooks/useApi';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { useNotify } from '../context/NotificationContext';
 import { downloadCSV } from '../utils/csv';
@@ -31,8 +31,17 @@ const estadoOptions = [
 
 export default function Consignaciones() {
   const { notify, notifySuccess } = useNotify();
-  const { data: consignatarios } = useApi('/consignatarios');
-  const { data: productos, refetch: refetchProductos } = useApi('/productos');
+  const queryClient = useQueryClient();
+
+  const { data: consignatarios } = useQuery({
+    queryKey: ['consignatarios'],
+    queryFn: () => api.get('/consignatarios'),
+  });
+  const { data: productos } = useQuery({
+    queryKey: ['productos'],
+    queryFn: () => api.get('/productos'),
+  });
+
   const [filterConsignatarioId, setFilterConsignatarioId] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
   const [sortBy, setSortBy] = useState('fecha');
@@ -52,7 +61,23 @@ export default function Consignaciones() {
     return `/consignaciones?${params}`;
   }, [filterConsignatarioId, filterEstado, sortBy, sortDir]);
 
-  const { data, loading, hasMore, error, sentinelRef, refetch } = useInfiniteScroll(buildUrl);
+  const { data, loading, hasMore, error, sentinelRef } = useInfiniteScroll(
+    ['consignaciones', { filterConsignatarioId, filterEstado, sortBy, sortDir }],
+    buildUrl
+  );
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/consignaciones/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      notifySuccess('Consignación eliminada correctamente');
+      queryClient.invalidateQueries({ queryKey: ['consignaciones'] });
+      queryClient.invalidateQueries({ queryKey: ['productos'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+    },
+    onError: (err) => notify(err, 'error'),
+  });
 
   const consignatarioOptions = useMemo(() => {
     if (!consignatarios) return [];
@@ -62,20 +87,11 @@ export default function Consignaciones() {
   async function handleDelete() {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/consignaciones/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      notifySuccess('Consignación eliminada correctamente');
-      refetch();
-      refetchProductos();
-    } catch (err) {
-      notify(err, 'error');
+      await deleteMutation.mutateAsync(deleteTarget.id);
+    } catch {
+      // El error se notifica desde onError de la mutación.
     }
   }
-
-  const handleStockChanged = () => {
-    refetch();
-    refetchProductos();
-  };
 
   const columns = [
     { key: 'id', label: 'ID' },
@@ -172,19 +188,16 @@ export default function Consignaciones() {
         onClose={() => setConsignacionFormOpen(false)}
         consignatarios={consignatarios}
         productos={productos}
-        onSaved={handleStockChanged}
       />
 
       <RendicionForm
         consignacion={rendicionTarget}
         onClose={() => setRendicionTarget(null)}
-        onSaved={handleStockChanged}
       />
 
       <DevolverForm
         consignacion={devolverTarget}
         onClose={() => setDevolverTarget(null)}
-        onSaved={handleStockChanged}
       />
 
       <VerRendiciones

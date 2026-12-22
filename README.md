@@ -12,7 +12,7 @@ Sistema de gestión de inventario para un emprendimiento de fabricación y venta
 - **Consignaciones** a consignatarias que descuentan las unidades del depósito; el stock consignado expone el pendiente real y las rendiciones/devoluciones concilian contra él.
 - **Dashboard** con resumen de stock en depósito, alertas de stock mínimo y alertas de lotes vencidos con unidades restantes.
 - **Bloqueo optimista** (`@Version`) en entidades de stock para evitar actualizaciones perdidas; los conflictos concurrentes responden `409`.
-- **Exportación CSV** en todas las tablas.
+- **Exportación CSV** en todas las tablas y **libro Excel multihoja** (`.xlsx` con ExcelJS) desde el Dashboard.
 - **Paginación infinita** en las tablas con volumen creciente (compras, lotes, ventas, consignaciones).
 - **Descubrimiento en red local** mediante mDNS (`http://LuAdministra.local:8080`).
 
@@ -45,7 +45,7 @@ El estado `RENDIDO_TOTAL` se muestra en la UI como **“Finalizada”**: signifi
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React 19 + Vite |
+| Frontend | React 19 + Vite + TanStack Query + React Hook Form + Radix UI |
 | Backend | Java 25 + Spring Boot 3.4.4 |
 | Base de datos | SQLite (archivo único) |
 | ORM | Spring Data JPA + Hibernate |
@@ -77,7 +77,7 @@ LuAdministra/
 │       ├── api/             # Cliente HTTP
 │       ├── components/      # UI (Layout, modales, toast, etc.)
 │       ├── context/         # NotificationContext
-│       ├── hooks/           # useApi, useInfiniteScroll
+│       ├── hooks/           # useInfiniteScroll (TanStack Query), useRendiciones
 │       ├── pages/           # Una página por módulo
 │       ├── styles/          # Design system (variables CSS)
 │       └── utils/           # csv, fechas
