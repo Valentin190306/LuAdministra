@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta C · Mesa de trabajo — LuAdministra</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --canvas: #f4f4f4;
+    --surface: #ffffff;
+    --surface-2: #f7f7f7;
+    --border: #e0e0e0;
+    --border-strong: #c6c6c6;
+    --text: #161616;
+    --muted: #525252;
+    --subtle: #6f6f6f;
+    --accent: #0f62fe;
+    --accent-hover: #0043ce;
+    --accent-soft: #edf4ff;
+    --ink: #161616;
+    --ink-hover: #393939;
+    --success: #0e6027;
+    --success-bg: #defbe6;
+    --warning: #8a5a00;
+    --warning-bg: #fcf4d6;
+    --danger: #a2191f;
+    --danger-bg: #fff1f1;
+    --violet: #6929c4;
+    --violet-bg: #f6f2ff;
+    --radius: 6px;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .06);
+    --font: "IBM Plex Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  html { font-size: 16px; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+    background: var(--canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .icon {
+    width: 18px; height: 18px; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Rail ---------- */
+  .rail {
+    position: fixed; inset: 0 auto 0 0; width: 76px;
+    background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; z-index: 40;
+    transition: transform .2s ease;
+  }
+  .rail-brand { height: 56px; display: grid; place-items: center; border-bottom: 1px solid var(--border); flex: none; }
+  .rail-mark {
+    width: 34px; height: 34px; border-radius: 7px;
+    background: var(--ink); color: #fff; display: grid; place-items: center;
+  }
+  .rail-mark .icon { width: 18px; height: 18px; }
+  .rail-nav { flex: 1; overflow-y: auto; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
+  .rail-sep { height: 1px; background: var(--border); margin: 7px 8px; flex: none; }
+  .rail-link {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; min-height: 50px; padding: 5px 2px; border-radius: 5px;
+    color: var(--muted); text-decoration: none; font-size: 9.5px; font-weight: 500;
+    text-align: center; line-height: 1.15; letter-spacing: .01em;
+    transition: background .12s, color .12s;
+  }
+  .rail-link .icon { width: 19px; height: 19px; }
+  .rail-link:hover { background: var(--surface-2); color: var(--text); }
+  .rail-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .rail-link.active::before {
+    content: ''; position: absolute; left: -6px; top: 7px; bottom: 7px;
+    width: 3px; background: var(--accent); border-radius: 0 2px 2px 0;
+  }
+  .rail-foot { border-top: 1px solid var(--border); padding: 9px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 9px; flex: none; }
+  .rail-avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--ink); color: #fff; display: grid; place-items: center;
+    font-size: 10.5px; font-weight: 700;
+  }
+  .back-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--subtle); text-decoration: none; font-size: 9.5px; line-height: 1.15; text-align: center;
+    padding: 3px 0;
+  }
+  .back-rail .icon { width: 14px; height: 14px; }
+  .back-rail:hover { color: var(--accent); }
+  .proto-flag {
+    font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--accent-hover); background: var(--accent-soft);
+    padding: 3px 5px; border-radius: 3px;
+  }
+
+  /* ---------- Main shell ---------- */
+  .main { margin-left: 76px; min-height: 100vh; display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    height: 52px; background: var(--surface); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px; padding: 0 24px;
+    position: sticky; top: 0; z-index: 30;
+  }
+  .menu-btn {
+    display: none; width: 34px; height: 34px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--surface);
+    align-items: center; justify-content: center; color: var(--text);
+  }
+  .crumbs { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .crumbs .slash { color: var(--border-strong); }
+  .crumbs strong { color: var(--text); font-weight: 600; }
+  .top-search { position: relative; margin-left: auto; width: min(340px, 36vw); }
+  .top-search input {
+    width: 100%; height: 34px; border-radius: 5px; border: 1px solid transparent;
+    background: var(--surface-2); padding: 0 56px 0 33px; font-size: 12.5px;
+  }
+  .top-search input::placeholder { color: var(--subtle); }
+  .top-search input:focus { outline: none; background: #fff; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15, 98, 254, .14); }
+  .top-search .icon { position: absolute; left: 10px; top: 9px; width: 15px; height: 15px; color: var(--subtle); }
+  .kbd {
+    position: absolute; right: 7px; top: 7px; font-family: var(--mono);
+    font-size: 10px; font-weight: 600; color: var(--subtle);
+    background: #fff; border: 1px solid var(--border); border-radius: 3px; padding: 3px 5px; line-height: 1;
+  }
+  .top-actions { display: flex; align-items: center; gap: 2px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 5px; border: 1px solid transparent;
+    background: transparent; display: grid; place-items: center; color: var(--muted); position: relative;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .icon-btn .icon { width: 17px; height: 17px; }
+  .dot-badge::after {
+    content: ''; position: absolute; top: 7px; right: 8px; width: 6px; height: 6px;
+    border-radius: 50%; background: #da1e28; border: 2px solid var(--surface);
+  }
+  .content { padding: 22px 24px 40px; max-width: 1400px; width: 100%; margin: 0 auto; }
+
+  /* ---------- Views & common ---------- */
+  .view { display: none; }
+  .view.active { display: block; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+  h1 { font-size: 26px; line-height: 1.12; letter-spacing: -.02em; margin: 0 0 3px; font-weight: 600; }
+  .subtitle { color: var(--subtle); font-size: 12.5px; margin: 0; }
+  .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; padding: 0 13px; border-radius: 5px;
+    border: 1px solid transparent; font-size: 12.5px; font-weight: 600;
+    transition: background .12s, border-color .12s;
+  }
+  .btn .icon { width: 15px; height: 15px; }
+  .btn-primary { background: var(--ink); color: #fff; }
+  .btn-primary:hover { background: var(--ink-hover); }
+  .btn-ghost { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
+  .btn-ghost:hover { background: var(--surface-2); }
+  .btn-soft { background: var(--accent-soft); color: var(--accent-hover); }
+  .btn-soft:hover { background: #dbe9ff; }
+  .btn-sm { height: 28px; padding: 0 9px; font-size: 11.5px; border-radius: 4px; }
+  .btn-sm .icon { width: 13px; height: 13px; }
+  .link-btn { border: 0; background: none; color: var(--accent); font-size: 11.5px; font-weight: 600; padding: 2px; border-radius: 3px; }
+  .link-btn:hover { text-decoration: underline; }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 16px; border-bottom: 1px solid var(--border); min-height: 44px;
+  }
+  .panel-title { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: -.005em; }
+  .panel-sub { font-size: 11.5px; color: var(--subtle); margin-top: 1px; }
+
+  /* ---------- Tags ---------- */
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; border-radius: 4px;
+    padding: 2px 7px; font-size: 11px; font-weight: 500; white-space: nowrap; line-height: 1.4;
+  }
+  .tag::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
+  .tag.ok { background: var(--success-bg); color: var(--success); }
+  .tag.low { background: var(--warning-bg); color: var(--warning); }
+  .tag.out { background: var(--danger-bg); color: var(--danger); }
+  .tag.info { background: var(--accent-soft); color: var(--accent-hover); }
+  .tag.neutral { background: #f0f0f0; color: var(--muted); }
+  .tag.violet { background: var(--violet-bg); color: var(--violet); }
+  .tag.nodot::before { display: none; }
+
+  /* ---------- Stat strip ---------- */
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: var(--shadow); margin-bottom: 14px; overflow: hidden;
+  }
+  .stat-strip.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat { padding: 13px 16px 14px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .stat:last-child { border-right: 0; }
+  .stat-top {
+    display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 600;
+    letter-spacing: .07em; text-transform: uppercase; color: var(--muted);
+  }
+  .stat-top .icon { width: 15px; height: 15px; color: var(--subtle); }
+  .stat-value { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat-foot { font-size: 11.5px; color: var(--subtle); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .stat.s-danger { box-shadow: inset 0 2px 0 #da1e28; }
+  .stat.s-warning { box-shadow: inset 0 2px 0 #f1c21b; }
+  .stat.s-accent { box-shadow: inset 0 2px 0 var(--accent); }
+  .stat.s-violet { box-shadow: inset 0 2px 0 #8a63d2; }
+
+  /* ---------- Dashboard ---------- */
+  .grid-main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; align-items: stretch; }
+  .grid-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  .grid-main > .panel { display: flex; flex-direction: column; }
+  .queue { display: flex; flex-direction: column; flex: 1; }
+  .queue-row {
+    position: relative; display: flex; align-items: center; gap: 11px;
+    padding: 11px 16px 11px 18px; border-bottom: 1px solid #f0f0f0; flex: 1;
+  }
+  .queue-row:last-child { border-bottom: 0; }
+  .queue-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
+  .queue-row.critical::before { background: #da1e28; }
+  .queue-row.warning::before { background: #f1c21b; }
+  .queue-ico { width: 32px; height: 32px; border-radius: 5px; display: grid; place-items: center; flex: none; }
+  .queue-ico .icon { width: 16px; height: 16px; }
+  .queue-main { min-width: 0; flex: 1; }
+  .queue-title { font-size: 12.5px; font-weight: 600; }
+  .queue-meta { font-size: 11.5px; color: var(--subtle); margin-top: 1px; }
+  .queue-side { display: flex; align-items: center; gap: 7px; flex: none; }
+
+  .ico-danger { background: var(--danger-bg); color: var(--danger); }
+  .ico-warning { background: var(--warning-bg); color: var(--warning); }
+  .ico-accent { background: var(--accent-soft); color: var(--accent-hover); }
+  .ico-violet { background: var(--violet-bg); color: var(--violet); }
+  .ico-success { background: var(--success-bg); color: var(--success); }
+  .ico-neutral { background: #f0f0f0; color: var(--muted); }
+
+  .quick-list { display: flex; flex-direction: column; }
+  .quick-item {
+    display: flex; align-items: center; gap: 11px; width: 100%;
+    padding: 10px 16px; border: 0; border-bottom: 1px solid #f0f0f0;
+    background: var(--surface); text-align: left; transition: background .12s;
+  }
+  .quick-item:hover { background: var(--accent-soft); }
+  .quick-ico { width: 30px; height: 30px; border-radius: 5px; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; flex: none; }
+  .quick-ico .icon { width: 15px; height: 15px; }
+  .quick-item:hover .quick-ico { background: #fff; color: var(--accent-hover); }
+  .quick-title { font-size: 12.5px; font-weight: 600; }
+  .quick-desc { font-size: 11px; color: var(--subtle); }
+  .quick-arrow { margin-left: auto; width: 15px; height: 15px; color: var(--border-strong); flex: none; }
+  .quick-item:hover .quick-arrow { color: var(--accent); }
+  .quick-foot { margin-top: auto; font-size: 11px; color: var(--subtle); padding: 9px 16px; border-top: 1px solid var(--border); background: #fafafa; line-height: 1.45; }
+
+  /* ---------- Tables ---------- */
+  .table-wrap { overflow-x: auto; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.grid th {
+    text-align: left; font-size: 10.5px; font-weight: 600; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--muted); padding: 8px 14px;
+    background: #fafafa; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  table.grid td { padding: 9px 14px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+  table.grid tbody tr:last-child td { border-bottom: 0; }
+  table.grid tbody tr:hover { background: #fbfdff; }
+  table.grid.compact td { padding: 5px 14px; }
+  table.grid .right { text-align: right; }
+  table.grid th.right { text-align: right; }
+  .cell-main { font-weight: 600; }
+  .cell-sub { font-size: 11px; color: var(--subtle); margin-top: 1px; }
+  .cell-mono { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+
+  table.mini { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.mini th {
+    text-align: left; font-size: 10px; font-weight: 600; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--muted); padding: 7px 14px;
+    background: #fafafa; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  table.mini td { padding: 7px 14px; border-bottom: 1px solid #f0f0f0; }
+  table.mini tr:last-child td { border-bottom: 0; }
+  table.mini .right { text-align: right; }
+
+  .cat-badge {
+    width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center;
+    font-size: 9.5px; font-weight: 700; letter-spacing: .03em; flex: none;
+  }
+  .product-cell { display: flex; align-items: center; gap: 10px; min-width: 210px; }
+  .product-name { font-weight: 600; line-height: 1.3; }
+  .product-cat { font-size: 11px; color: var(--subtle); }
+  .stock-cell { min-width: 92px; }
+  .stock-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter { width: 58px; height: 4px; border-radius: 2px; background: #e8e8e8; overflow: hidden; margin-top: 4px; }
+  .meter span { display: block; height: 100%; border-radius: 2px; background: #24a148; }
+  .meter.low span { background: #d9a300; }
+  .meter.out span { background: #da1e28; }
+
+  .kebab-wrap { position: relative; display: inline-block; }
+  .kebab {
+    width: 28px; height: 28px; border: 1px solid transparent; border-radius: 4px;
+    background: transparent; display: grid; place-items: center; color: var(--muted);
+  }
+  .kebab .icon { width: 16px; height: 16px; }
+  .kebab:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+  .row-menu {
+    position: absolute; right: 0; top: calc(100% + 3px); z-index: 20;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .16); padding: 3px; min-width: 128px; display: none;
+  }
+  .row-menu.open { display: block; }
+  .row-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 9px; border-radius: 4px; font-size: 12px; }
+  .row-menu button:hover { background: var(--surface-2); }
+  .row-menu button.danger { color: var(--danger); }
+  .empty-row td { text-align: center; padding: 28px 14px; color: var(--subtle); }
+  .table-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 14px; font-size: 11.5px; color: var(--subtle);
+    background: #fafafa; border-top: 1px solid var(--border);
+  }
+
+  /* ---------- Toolbar / controls ---------- */
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .search-box { position: relative; flex: 1 1 200px; max-width: 280px; }
+  .search-box .icon { position: absolute; left: 10px; top: 9px; width: 15px; height: 15px; color: var(--subtle); }
+  .search-box input {
+    width: 100%; height: 34px; border: 1px solid var(--border-strong); border-radius: 5px;
+    padding: 0 10px 0 32px; font-size: 12.5px; background: var(--surface);
+  }
+  .search-box input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15, 98, 254, .14); }
+  .control {
+    height: 34px; border: 1px solid var(--border-strong); border-radius: 5px;
+    padding: 0 28px 0 9px; font-size: 12.5px; background-color: var(--surface);
+    appearance: none; color: var(--text);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 9px center;
+  }
+  .control:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15, 98, 254, .14); }
+  .chips { display: flex; gap: 3px; background: var(--surface-2); padding: 3px; border-radius: 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent;
+    background: transparent; padding: 4px 8px; border-radius: 4px;
+    font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap;
+  }
+  .chip .count { font-size: 10px; background: #e8e8e8; border-radius: 3px; padding: 1px 4px; color: var(--muted); }
+  .chip:hover { color: var(--text); }
+  .chip.active { background: #fff; color: var(--text); border-color: var(--border); box-shadow: 0 1px 1px rgba(0, 0, 0, .05); }
+  .chip.active .count { background: var(--accent-soft); color: var(--accent); }
+  .toolbar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .density-label { font-size: 11px; color: var(--subtle); }
+  .seg { display: inline-flex; background: var(--surface-2); padding: 2px; border-radius: 5px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 4px 9px; border-radius: 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  .seg button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+
+  /* ---------- Modal ---------- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(22, 22, 22, .5);
+    display: grid; place-items: center; padding: 20px; z-index: 80;
+    opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s;
+  }
+  .modal-overlay.open { opacity: 1; visibility: visible; }
+  .modal {
+    width: min(520px, 100%); background: var(--surface); border-radius: 8px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .28); max-height: 90vh; overflow: auto;
+  }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 0; }
+  .modal-title { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .modal-desc { font-size: 12px; color: var(--subtle); margin: 4px 0 0; }
+  .modal-body { padding: 15px 20px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 11.5px; font-weight: 600; color: #393939; }
+  .field input, .field select {
+    height: 36px; border: 1px solid var(--border-strong); border-radius: 4px;
+    padding: 0 10px; background: var(--surface); font-size: 12.5px; width: 100%;
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15, 98, 254, .16); }
+  .field .hint { font-size: 11px; color: var(--subtle); }
+  .field .error { font-size: 11px; color: var(--danger); display: none; }
+  .field.invalid input { border-color: var(--danger); box-shadow: 0 0 0 2px rgba(218, 30, 40, .12); }
+  .field.invalid .error { display: block; }
+  .modal-foot {
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding: 12px 20px; border-top: 1px solid var(--border); background: #fafafa;
+  }
+
+  /* ---------- Side panel (detalle de venta) ---------- */
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(22, 22, 22, .4); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 50; }
+  .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw);
+    background: var(--surface); z-index: 60; transform: translateX(100%);
+    transition: transform .2s ease; box-shadow: -12px 0 36px rgba(0, 0, 0, .16);
+    display: flex; flex-direction: column; border-left: 1px solid var(--border);
+  }
+  .drawer.open { transform: none; }
+  .drawer-head { padding: 16px 18px 13px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--accent-hover); margin-bottom: 3px; }
+  .drawer-title { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.015em; }
+  .drawer-body { padding: 14px 18px; overflow-y: auto; flex: 1; }
+  .sale-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .meta-box { border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px; background: #fafafa; }
+  .meta-k { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--subtle); }
+  .meta-v { font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+  .detail-list { display: flex; flex-direction: column; gap: 9px; margin: 0 0 14px; }
+  .detail-item { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid #f0f0f0; font-size: 12.5px; }
+  .detail-item:last-child { border-bottom: 0; }
+  .detail-name { font-weight: 500; }
+  .detail-meta { font-size: 11px; color: var(--subtle); }
+  .detail-total { display: flex; justify-content: space-between; padding-top: 11px; border-top: 1px solid var(--border); font-size: 16px; font-weight: 600; }
+  .info-box {
+    display: flex; gap: 8px; padding: 9px 11px; background: var(--accent-soft);
+    border-left: 3px solid var(--accent); border-radius: 3px;
+    color: #002d9c; font-size: 11.5px; line-height: 1.45; margin-top: 13px;
+  }
+  .info-box .icon { width: 15px; height: 15px; margin-top: 1px; }
+  .drawer-foot { padding: 11px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: #fafafa; }
+
+  /* ---------- Toast ---------- */
+  .toasts { position: fixed; right: 18px; bottom: 18px; z-index: 100; display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
+  .toast {
+    background: var(--ink); color: #fff; padding: 9px 13px; border-radius: 5px;
+    font-size: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+    display: flex; gap: 8px; align-items: center; max-width: 340px; animation: toastIn .16s ease;
+  }
+  .toast .icon { color: #6fdc8c; width: 15px; height: 15px; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+  .scrim { display: none; position: fixed; inset: 0; background: rgba(22, 22, 22, .5); z-index: 35; }
+  .clickable-row { cursor: pointer; }
+
+  @media (max-width: 1100px) {
+    .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat:nth-child(2) { border-right: 0; }
+    .stat:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+    .grid-main, .grid-two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .rail { transform: translateX(-100%); box-shadow: 10px 0 32px rgba(0, 0, 0, .2); }
+    .rail.open { transform: none; }
+    .scrim.open { display: block; }
+    .main { margin-left: 0; }
+    .menu-btn { display: inline-flex; }
+    .topbar { padding: 0 14px; }
+    .top-search { display: none; }
+    .top-actions { margin-left: auto; }
+    .content { padding: 16px 14px 34px; }
+    h1 { font-size: 22px; }
+    .page-head { align-items: stretch; }
+    .head-actions { width: 100%; }
+    .head-actions .btn { flex: 1; }
+    .queue-side .tag { display: none; }
+    .toolbar-end { margin-left: 0; }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .stat-strip, .stat-strip.cols-3 { grid-template-columns: 1fr; }
+    .stat { border-right: 0; border-bottom: 1px solid var(--border); }
+    .stat:last-child { border-bottom: 0; }
+    .chips { width: 100%; overflow-x: auto; }
+    .search-box { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m21 8-9-5-9 5 9 5 9-5Zm0 0v8l-9 5-9-5V8m9 5v8"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.8a1 1 0 0 0 1-.8L21 7H6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 21a2 2 0 0 0 2-2h13"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M21 7v5h-5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.6-1.5 1.1-1.5 2.2"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<aside class="rail" id="rail" aria-label="Navegación principal">
+  <div class="rail-brand">
+    <span class="rail-mark" title="Casa del Sol"><svg class="icon"><use href="#i-sun"/></svg></span>
+  </div>
+  <nav class="rail-nav">
+    <a class="rail-link active" href="#" data-view="dashboard" title="Resumen"><svg class="icon"><use href="#i-home"/></svg>Resumen</a>
+    <div class="rail-sep"></div>
+    <a class="rail-link" href="#" data-soon="Materias Primas" title="Materias Primas"><svg class="icon"><use href="#i-flask"/></svg>Insumos</a>
+    <a class="rail-link" href="#" data-view="productos" title="Productos"><svg class="icon"><use href="#i-box"/></svg>Productos</a>
+    <div class="rail-sep"></div>
+    <a class="rail-link" href="#" data-soon="Compras" title="Compras"><svg class="icon"><use href="#i-cart"/></svg>Compras</a>
+    <a class="rail-link" href="#" data-soon="Recetas" title="Recetas"><svg class="icon"><use href="#i-book"/></svg>Recetas</a>
+    <a class="rail-link" href="#" data-soon="Lotes" title="Lotes"><svg class="icon"><use href="#i-layers"/></svg>Lotes</a>
+    <a class="rail-link" href="#" data-view="ventas" title="Ventas"><svg class="icon"><use href="#i-receipt"/></svg>Ventas</a>
+    <a class="rail-link" href="#" data-soon="Consignaciones" title="Consignaciones"><svg class="icon"><use href="#i-truck"/></svg>Consig.</a>
+    <div class="rail-sep"></div>
+    <a class="rail-link" href="#" data-soon="Categorías" title="Categorías"><svg class="icon"><use href="#i-folder"/></svg>Categorías</a>
+    <a class="rail-link" href="#" data-soon="Consignatarios" title="Consignatarios"><svg class="icon"><use href="#i-user"/></svg>Clientes</a>
+  </nav>
+  <div class="rail-foot">
+    <span class="proto-flag" title="Propuesta C · Mesa de trabajo">C</span>
+    <span class="rail-avatar" title="Valentín">VS</span>
+    <a class="back-rail" href="./index.html" title="Volver a propuestas"><svg class="icon"><use href="#i-arrow-left"/></svg>Propuestas</a>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+
+<div class="main">
+  <header class="topbar">
+    <button class="menu-btn" id="menu-btn" aria-label="Abrir menú"><svg class="icon"><use href="#i-menu"/></svg></button>
+    <div class="crumbs">
+      <span>Casa del Sol</span>
+      <span class="slash">/</span>
+      <strong id="crumb-current">Resumen</strong>
+    </div>
+    <div class="top-search">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <input id="global-search" type="search" placeholder="Buscar en el inventario...">
+      <span class="kbd">⌘K</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn dot-badge" id="notif-btn" aria-label="Notificaciones" title="Notificaciones"><svg class="icon"><use href="#i-bell"/></svg></button>
+      <button class="icon-btn" id="help-btn" aria-label="Ayuda" title="Ayuda"><svg class="icon"><use href="#i-help"/></svg></button>
+    </div>
+  </header>
+
+  <main class="content">
+    <!-- ==================== DASHBOARD ==================== -->
+    <section class="view active" data-view="dashboard">
+      <div class="page-head">
+        <div>
+          <h1>Resumen</h1>
+          <p class="subtitle">Lunes 28 de diciembre · Última actualización hace 2 minutos</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-ghost" data-toast="Exportando libro Excel completo…"><svg class="icon"><use href="#i-download"/></svg>Exportar todo</button>
+          <button class="btn btn-primary" data-go="ventas"><svg class="icon"><use href="#i-plus"/></svg>Nueva venta</button>
+        </div>
+      </div>
+
+      <div class="stat-strip">
+        <div class="stat s-warning">
+          <div class="stat-top"><svg class="icon"><use href="#i-flask"/></svg>Materias primas</div>
+          <div class="stat-value">12</div>
+          <div class="stat-foot"><span class="tag low nodot">1 bajo mínimo</span><span>10 en nivel</span></div>
+        </div>
+        <div class="stat s-accent">
+          <div class="stat-top"><svg class="icon"><use href="#i-box"/></svg>Productos terminados</div>
+          <div class="stat-value">8</div>
+          <div class="stat-foot"><span class="tag low nodot">3 por revisar</span><span>5 disponibles</span></div>
+        </div>
+        <div class="stat s-danger">
+          <div class="stat-top"><svg class="icon"><use href="#i-alert"/></svg>Alertas activas</div>
+          <div class="stat-value">4</div>
+          <div class="stat-foot"><span>2 de stock</span><span>·</span><span>2 de vencimiento</span></div>
+        </div>
+        <div class="stat s-violet">
+          <div class="stat-top"><svg class="icon"><use href="#i-truck"/></svg>Consignaciones abiertas</div>
+          <div class="stat-value">3</div>
+          <div class="stat-foot"><span>6 productos fuera del depósito</span></div>
+        </div>
+      </div>
+
+      <div class="grid-main">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Cola de atención</h2>
+              <div class="panel-sub">Ordenada por urgencia · se resuelve desde acá</div>
+            </div>
+            <span class="tag out nodot">4 pendientes</span>
+          </div>
+          <div class="queue">
+            <div class="queue-row critical">
+              <span class="queue-ico ico-danger"><svg class="icon"><use href="#i-box"/></svg></span>
+              <div class="queue-main">
+                <div class="queue-title">Shampoo en Barra - Cabello Seco</div>
+                <div class="queue-meta">Sin stock en depósito · 5 u consignadas</div>
+              </div>
+              <div class="queue-side">
+                <span class="tag out">Sin stock</span>
+                <button class="btn btn-soft btn-sm" data-toast="Ir a producir lote de Shampoo Seco">Producir</button>
+              </div>
+            </div>
+            <div class="queue-row critical">
+              <span class="queue-ico ico-danger"><svg class="icon"><use href="#i-layers"/></svg></span>
+              <div class="queue-main">
+                <div class="queue-title">Lote #12 · Shampoo Normal</div>
+                <div class="queue-meta">Vencido el 20/12/2026 · quedan 4 u en depósito</div>
+              </div>
+              <div class="queue-side">
+                <span class="tag out">Vencido</span>
+                <button class="btn btn-soft btn-sm" data-toast="Abriendo lote #12">Ver lote</button>
+              </div>
+            </div>
+            <div class="queue-row warning">
+              <span class="queue-ico ico-warning"><svg class="icon"><use href="#i-box"/></svg></span>
+              <div class="queue-main">
+                <div class="queue-title">Desodorante en Barra</div>
+                <div class="queue-meta">2 u en depósito · mínimo 5 u</div>
+              </div>
+              <div class="queue-side">
+                <span class="tag low">Stock bajo</span>
+                <button class="btn btn-soft btn-sm" data-toast="Ir a producir Desodorante en Barra">Producir</button>
+              </div>
+            </div>
+            <div class="queue-row warning">
+              <span class="queue-ico ico-warning"><svg class="icon"><use href="#i-flask"/></svg></span>
+              <div class="queue-main">
+                <div class="queue-title">Aceite Esencial de Lavanda</div>
+                <div class="queue-meta">12 ml disponibles · mínimo 15 ml</div>
+              </div>
+              <div class="queue-side">
+                <span class="tag low">Stock bajo</span>
+                <button class="btn btn-soft btn-sm" data-toast="Ir a registrar compra de lavanda">Comprar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Accesos rápidos</h2>
+              <div class="panel-sub">Movimientos frecuentes</div>
+            </div>
+          </div>
+          <div class="quick-list">
+            <button class="quick-item" data-go="ventas">
+              <span class="quick-ico"><svg class="icon"><use href="#i-receipt"/></svg></span>
+              <span><span class="quick-title">Registrar venta</span><br><span class="quick-desc">Descuenta stock del depósito</span></span>
+              <svg class="icon quick-arrow"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="quick-item" data-toast="Abriendo formulario de compra">
+              <span class="quick-ico"><svg class="icon"><use href="#i-cart"/></svg></span>
+              <span><span class="quick-title">Registrar compra</span><br><span class="quick-desc">Suma insumos y actualiza costos</span></span>
+              <svg class="icon quick-arrow"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="quick-item" data-toast="Abriendo formulario de producción">
+              <span class="quick-ico"><svg class="icon"><use href="#i-layers"/></svg></span>
+              <span><span class="quick-title">Producir lote</span><br><span class="quick-desc">Consume materias primas y genera stock</span></span>
+              <svg class="icon quick-arrow"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="quick-item" data-toast="Abriendo nueva consignación">
+              <span class="quick-ico"><svg class="icon"><use href="#i-truck"/></svg></span>
+              <span><span class="quick-title">Nueva consignación</span><br><span class="quick-desc">Envía productos a un consignatario</span></span>
+              <svg class="icon quick-arrow"><use href="#i-chevron-right"/></svg>
+            </button>
+          </div>
+          <div class="quick-foot">Cada movimiento descuenta o repone stock automáticamente y queda registrado en el historial.</div>
+        </section>
+      </div>
+
+      <div class="grid-two">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Materias primas</h2>
+            <button class="link-btn" data-soon="Materias Primas">Ver todas</button>
+          </div>
+          <div class="table-wrap">
+            <table class="mini">
+              <thead><tr><th>Insumo</th><th class="right">Stock</th><th class="right">Mínimo</th><th>Estado</th></tr></thead>
+              <tbody>
+                <tr><td>Manteca de Karité</td><td class="right num">500 g</td><td class="right num">200 g</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Aceite de Coco</td><td class="right num">300 ml</td><td class="right num">150 ml</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Bicarbonato de Sodio</td><td class="right num">1.000 g</td><td class="right num">500 g</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Arcilla Blanca</td><td class="right num">800 g</td><td class="right num">300 g</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Aceite Esencial de Lavanda</td><td class="right num">12 ml</td><td class="right num">15 ml</td><td><span class="tag low">Bajo</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Productos terminados</h2>
+            <button class="link-btn" data-go="productos">Ver todos</button>
+          </div>
+          <div class="table-wrap">
+            <table class="mini">
+              <thead><tr><th>Producto</th><th class="right">Depósito</th><th class="right">Consig.</th><th>Estado</th></tr></thead>
+              <tbody>
+                <tr><td>Shampoo en Barra - Cabello Normal</td><td class="right num">8 u</td><td class="right num">4 u</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Jabón Facial Natural</td><td class="right num">12 u</td><td class="right num">6 u</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Pasta Dental Natural</td><td class="right num">7 u</td><td class="right num">2 u</td><td><span class="tag ok">OK</span></td></tr>
+                <tr><td>Desodorante en Barra</td><td class="right num">2 u</td><td class="right num">0 u</td><td><span class="tag low">Bajo</span></td></tr>
+                <tr><td>Shampoo en Barra - Cabello Seco</td><td class="right num">0 u</td><td class="right num">5 u</td><td><span class="tag out">Sin stock</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== PRODUCTOS ==================== -->
+    <section class="view" data-view="productos">
+      <div class="page-head">
+        <div>
+          <h1>Productos</h1>
+          <p class="subtitle"><span id="prod-count">8 productos</span> · stock en depósito y consignado en una sola vista</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-ghost" data-toast="Descargando productos.csv"><svg class="icon"><use href="#i-download"/></svg>Exportar CSV</button>
+          <button class="btn btn-primary" id="open-product-modal"><svg class="icon"><use href="#i-plus"/></svg>Nuevo producto</button>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="prod-search" type="search" placeholder="Buscar por nombre o categoría...">
+          </div>
+          <select class="control" id="prod-category" aria-label="Filtrar por categoría">
+            <option value="">Todas las categorías</option>
+            <option>Shampoos</option>
+            <option>Cuidado Bucal</option>
+            <option>Desodorantes</option>
+            <option>Rostro y Cuidado Facial</option>
+          </select>
+          <select class="control" id="prod-sort" aria-label="Ordenar productos">
+            <option value="nombre">Ordenar: nombre</option>
+            <option value="precio">Ordenar: mayor precio</option>
+            <option value="stock">Ordenar: menor stock</option>
+          </select>
+          <div class="chips" id="prod-status" role="tablist" aria-label="Filtrar por estado">
+            <button class="chip active" data-status="">Todos <span class="count" id="c-all">8</span></button>
+            <button class="chip" data-status="low">Stock bajo <span class="count" id="c-low">2</span></button>
+            <button class="chip" data-status="out">Sin stock <span class="count" id="c-out">2</span></button>
+          </div>
+          <div class="toolbar-end">
+            <span class="density-label">Densidad</span>
+            <div class="seg" id="density-seg" role="group" aria-label="Densidad de la tabla">
+              <button data-density="dense" class="active">Compacta</button>
+              <button data-density="comfortable">Cómoda</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="grid compact" id="prod-table">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th class="right">Precio</th>
+                <th>En depósito</th>
+                <th class="right">Consignado</th>
+                <th class="right">Mínimo</th>
+                <th>Estado</th>
+                <th style="width:44px"></th>
+              </tr>
+            </thead>
+            <tbody id="prod-tbody"></tbody>
+          </table>
+        </div>
+        <div class="table-foot">
+          <span id="prod-results">8 resultados</span>
+          <span>Los cambios de stock se registran desde Compras, Lotes y Ventas</span>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== VENTAS ==================== -->
+    <section class="view" data-view="ventas">
+      <div class="page-head">
+        <div>
+          <h1>Ventas</h1>
+          <p class="subtitle">Ventas directas y rendiciones de consignación · Diciembre 2026</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-ghost" data-toast="Descargando ventas.csv"><svg class="icon"><use href="#i-download"/></svg>Exportar CSV</button>
+          <button class="btn btn-primary" data-toast="Abriendo formulario de nueva venta"><svg class="icon"><use href="#i-plus"/></svg>Registrar venta</button>
+        </div>
+      </div>
+
+      <div class="stat-strip cols-3">
+        <div class="stat s-accent">
+          <div class="stat-top"><svg class="icon"><use href="#i-receipt"/></svg>Total del mes</div>
+          <div class="stat-value num">$42.300</div>
+          <div class="stat-foot">18 ventas registradas en diciembre</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><svg class="icon"><use href="#i-trend"/></svg>Ticket promedio</div>
+          <div class="stat-value num">$2.350</div>
+          <div class="stat-foot">Sin incluir rendiciones pendientes</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><svg class="icon"><use href="#i-truck"/></svg>Origen de ventas</div>
+          <div class="stat-value num">14 / 4</div>
+          <div class="stat-foot">Directas / rendiciones de consignación</div>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="toolbar">
+          <div class="seg" id="sale-filter" role="tablist" aria-label="Filtrar ventas por origen">
+            <button class="active" data-origin="">Todas</button>
+            <button data-origin="directa">Ventas directas</button>
+            <button data-origin="rendicion">Rendiciones</button>
+          </div>
+          <span class="toolbar-end density-label" id="sale-results">5 ventas recientes</span>
+        </div>
+        <div class="table-wrap">
+          <table class="grid compact">
+            <thead>
+              <tr>
+                <th>Venta</th>
+                <th>Fecha</th>
+                <th>Origen</th>
+                <th>Productos</th>
+                <th class="right">Unidades</th>
+                <th class="right">Total</th>
+                <th style="width:36px"></th>
+              </tr>
+            </thead>
+            <tbody id="sales-tbody"></tbody>
+          </table>
+        </div>
+        <div class="table-foot">
+          <span>Hacé clic en una venta para ver su detalle</span>
+          <span>Las ventas por rendición no se pueden eliminar</span>
+        </div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<!-- Modal nuevo producto -->
+<div class="modal-overlay" id="product-modal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="product-modal-title">Nuevo producto</h2>
+        <p class="modal-desc">Se crea con stock en depósito y sin unidades consignadas.</p>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <form id="product-form" novalidate>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field full" id="f-nombre-wrap">
+            <label for="f-nombre">Nombre / variante</label>
+            <input id="f-nombre" name="nombre" placeholder="Ej. Crema Corporal de Lavanda" autocomplete="off">
+            <span class="error">Requerido</span>
+          </div>
+          <div class="field">
+            <label for="f-categoria">Categoría</label>
+            <select id="f-categoria" name="categoria">
+              <option>Shampoos</option>
+              <option>Cuidado Bucal</option>
+              <option>Desodorantes</option>
+              <option>Rostro y Cuidado Facial</option>
+            </select>
+          </div>
+          <div class="field" id="f-precio-wrap">
+            <label for="f-precio">Precio de venta ($)</label>
+            <input id="f-precio" name="precio" type="number" min="1" step="any" placeholder="850">
+            <span class="error">Ingresá un precio mayor a 0</span>
+          </div>
+          <div class="field">
+            <label for="f-stock">Stock inicial en depósito</label>
+            <input id="f-stock" name="stock" type="number" min="0" step="any" value="0">
+            <span class="hint">Dejalo en 0 si todavía no produjiste.</span>
+          </div>
+          <div class="field">
+            <label for="f-minimo">Stock mínimo</label>
+            <input id="f-minimo" name="minimo" type="number" min="0" step="any" placeholder="5">
+            <span class="hint">Opcional. Se usa para alertas.</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar producto</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Panel lateral detalle de venta -->
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="sale-drawer" aria-hidden="true" aria-labelledby="drawer-title">
+  <div class="drawer-head">
+    <div>
+      <div class="eyebrow" id="drawer-eyebrow">Venta</div>
+      <h2 class="drawer-title" id="drawer-title">Detalle</h2>
+      <div class="panel-sub" id="drawer-subtitle"></div>
+    </div>
+    <button class="icon-btn" id="drawer-close" aria-label="Cerrar detalle"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot">
+    <button class="btn btn-ghost" id="drawer-close-btn">Cerrar</button>
+  </div>
+</aside>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+  const $ = (sel, ctx = document) => ctx.querySelector(sel);
+  const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
+  const money = (n) => '$' + Number(n).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+
+  const catCode = {
+    'Shampoos': { code: 'SH', tone: 'ico-accent' },
+    'Cuidado Bucal': { code: 'CB', tone: 'ico-violet' },
+    'Desodorantes': { code: 'DE', tone: 'ico-warning' },
+    'Rostro y Cuidado Facial': { code: 'RF', tone: 'ico-success' }
+  };
+
+  const productos = [
+    { id: 1, nombre: 'Shampoo en Barra - Cabello Normal', categoria: 'Shampoos', precio: 850, deposito: 8, consignado: 4, minimo: 5 },
+    { id: 2, nombre: 'Shampoo en Barra - Cabello Graso', categoria: 'Shampoos', precio: 850, deposito: 3, consignado: 0, minimo: 5 },
+    { id: 3, nombre: 'Pasta Dental Natural', categoria: 'Cuidado Bucal', precio: 650, deposito: 7, consignado: 2, minimo: 5 },
+    { id: 4, nombre: 'Desodorante en Barra', categoria: 'Desodorantes', precio: 600, deposito: 2, consignado: 0, minimo: 5 },
+    { id: 5, nombre: 'Jabón Facial Natural', categoria: 'Rostro y Cuidado Facial', precio: 450, deposito: 12, consignado: 6, minimo: 5 },
+    { id: 6, nombre: 'Shampoo en Barra - Cabello Seco', categoria: 'Shampoos', precio: 850, deposito: 0, consignado: 5, minimo: 5 },
+    { id: 7, nombre: 'Bálsamo Labial Natural', categoria: 'Rostro y Cuidado Facial', precio: 350, deposito: 0, consignado: 0, minimo: 3 },
+    { id: 8, nombre: 'Crema Corporal de Lavanda', categoria: 'Rostro y Cuidado Facial', precio: 720, deposito: 9, consignado: 0, minimo: 4 }
+  ];
+
+  const ventas = [
+    {
+      id: 142, fecha: '24/12/2026', origen: 'directa',
+      lineas: [
+        { nombre: 'Shampoo en Barra - Cabello Normal', cantidad: 1, precio: 850 },
+        { nombre: 'Jabón Facial Natural', cantidad: 2, precio: 450 },
+        { nombre: 'Desodorante en Barra', cantidad: 1, precio: 600 }
+      ]
+    },
+    {
+      id: 141, fecha: '22/12/2026', origen: 'rendicion',
+      lineas: [{ nombre: 'Pasta Dental Natural', cantidad: 2, precio: 650 }]
+    },
+    {
+      id: 140, fecha: '21/12/2026', origen: 'directa',
+      lineas: [{ nombre: 'Shampoo en Barra - Cabello Graso', cantidad: 1, precio: 850 }]
+    },
+    {
+      id: 139, fecha: '19/12/2026', origen: 'rendicion',
+      lineas: [
+        { nombre: 'Shampoo en Barra - Cabello Normal', cantidad: 2, precio: 850 },
+        { nombre: 'Jabón Facial Natural', cantidad: 2, precio: 450 }
+      ]
+    },
+    {
+      id: 138, fecha: '18/12/2026', origen: 'directa',
+      lineas: [
+        { nombre: 'Pasta Dental Natural', cantidad: 1, precio: 650 },
+        { nombre: 'Desodorante en Barra', cantidad: 1, precio: 600 }
+      ]
+    }
+  ];
+  ventas.forEach(v => { v.total = v.lineas.reduce((s, l) => s + l.cantidad * l.precio, 0); });
+
+  function showToast(message) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = '<svg class="icon"><use href="#i-check"/></svg><span></span>';
+    el.querySelector('span').textContent = message;
+    $('#toasts').appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(4px)';
+      el.style.transition = 'opacity .18s, transform .18s';
+      setTimeout(() => el.remove(), 200);
+    }, 2600);
+  }
+
+  /* ---------- Navegación ---------- */
+  const crumbLabels = { dashboard: 'Resumen', productos: 'Productos', ventas: 'Ventas' };
+  function switchView(view) {
+    $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+    $$('.rail-link').forEach(l => l.classList.toggle('active', l.dataset.view === view));
+    $('#crumb-current').textContent = crumbLabels[view] || view;
+    closeRail();
+    window.scrollTo({ top: 0 });
+  }
+  $$('.rail-link').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (link.dataset.view) switchView(link.dataset.view);
+      else showToast('Vista de ' + link.dataset.soon + ' no incluida en este prototipo');
+    });
+  });
+  $$('[data-go]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.go)));
+  $$('[data-soon]').forEach(el => {
+    if (el.classList.contains('rail-link')) return;
+    el.addEventListener('click', () => showToast('Vista de ' + el.dataset.soon + ' no incluida en este prototipo'));
+  });
+  $$('[data-toast]').forEach(btn => btn.addEventListener('click', () => showToast(btn.dataset.toast)));
+  $('#notif-btn').addEventListener('click', () => showToast('Tenés 4 alertas para revisar'));
+  $('#help-btn').addEventListener('click', () => showToast('Atajos: ⌘K búsqueda global · Esc cierra paneles'));
+  $('#global-search').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) showToast('Búsqueda global: “' + e.target.value.trim() + '”');
+  });
+
+  /* ---------- Rail móvil ---------- */
+  const rail = $('#rail');
+  const scrim = $('#scrim');
+  function openRail() { rail.classList.add('open'); scrim.classList.add('open'); }
+  function closeRail() { rail.classList.remove('open'); scrim.classList.remove('open'); }
+  $('#menu-btn').addEventListener('click', openRail);
+  scrim.addEventListener('click', closeRail);
+
+  /* ---------- Productos ---------- */
+  function getStatus(p) {
+    if (p.deposito === 0) {
+      return p.consignado > 0
+        ? { key: 'out', label: 'Todo consignado', cls: 'out', meter: 'out' }
+        : { key: 'out', label: 'Agotado', cls: 'out', meter: 'out' };
+    }
+    if (p.deposito < p.minimo) return { key: 'low', label: 'Stock bajo', cls: 'low', meter: 'low' };
+    return { key: 'ok', label: 'Disponible', cls: 'ok', meter: '' };
+  }
+
+  let statusFilter = '';
+
+  function updateCounts() {
+    $('#c-all').textContent = productos.length;
+    $('#c-low').textContent = productos.filter(p => getStatus(p).key === 'low').length;
+    $('#c-out').textContent = productos.filter(p => getStatus(p).key === 'out').length;
+  }
+
+  function renderProductos() {
+    const q = $('#prod-search').value.trim().toLowerCase();
+    const cat = $('#prod-category').value;
+    const sort = $('#prod-sort').value;
+
+    let rows = productos.filter(p =>
+      (!q || p.nombre.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q)) &&
+      (!cat || p.categoria === cat) &&
+      (!statusFilter || getStatus(p).key === statusFilter)
+    );
+
+    if (sort === 'precio') rows = [...rows].sort((a, b) => b.precio - a.precio);
+    else if (sort === 'stock') rows = [...rows].sort((a, b) => a.deposito - b.deposito);
+    else rows = [...rows].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+    $('#prod-count').textContent = productos.length + ' productos';
+    $('#prod-results').textContent = rows.length + (rows.length === 1 ? ' resultado' : ' resultados');
+    const tbody = $('#prod-tbody');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No encontramos productos con esos filtros.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(p => {
+      const st = getStatus(p);
+      const code = catCode[p.categoria] || { code: '??', tone: 'ico-neutral' };
+      const pct = p.minimo > 0 ? Math.min(100, Math.round((p.deposito / (p.minimo * 2)) * 100)) : 100;
+      return `
+        <tr>
+          <td>
+            <div class="product-cell">
+              <span class="cat-badge ${code.tone}">${code.code}</span>
+              <div>
+                <div class="product-name">${p.nombre}</div>
+                <div class="product-cat">${p.categoria}</div>
+              </div>
+            </div>
+          </td>
+          <td class="right num cell-main">${money(p.precio)}</td>
+          <td>
+            <div class="stock-cell">
+              <div class="stock-num">${p.deposito} u</div>
+              <div class="meter ${st.meter}"><span style="width:${pct}%"></span></div>
+            </div>
+          </td>
+          <td class="right num">${p.consignado} u</td>
+          <td class="right num">${p.minimo} u</td>
+          <td><span class="tag ${st.cls}">${st.label}</span></td>
+          <td>
+            <div class="kebab-wrap">
+              <button class="kebab" data-kebab="${p.id}" aria-label="Acciones de ${p.nombre}"><svg class="icon"><use href="#i-dots"/></svg></button>
+              <div class="row-menu" data-menu="${p.id}">
+                <button data-edit="${p.id}">Editar</button>
+                <button class="danger" data-delete="${p.id}">Eliminar</button>
+              </div>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  ['#prod-search', '#prod-category', '#prod-sort'].forEach(sel => {
+    $(sel).addEventListener('input', renderProductos);
+    $(sel).addEventListener('change', renderProductos);
+  });
+
+  $$('#prod-status .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      statusFilter = btn.dataset.status;
+      $$('#prod-status .chip').forEach(b => b.classList.toggle('active', b === btn));
+      renderProductos();
+    });
+  });
+
+  $$('#density-seg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#density-seg button').forEach(b => b.classList.toggle('active', b === btn));
+      $('#prod-table').classList.toggle('compact', btn.dataset.density === 'dense');
+    });
+  });
+
+  $('#prod-tbody').addEventListener('click', (e) => {
+    const kebab = e.target.closest('[data-kebab]');
+    if (kebab) {
+      const menu = $('[data-menu="' + kebab.dataset.kebab + '"]');
+      const wasOpen = menu.classList.contains('open');
+      closeMenus();
+      if (!wasOpen) menu.classList.add('open');
+      e.stopPropagation();
+      return;
+    }
+    const edit = e.target.closest('[data-edit]');
+    if (edit) {
+      const p = productos.find(x => x.id === Number(edit.dataset.edit));
+      closeMenus();
+      showToast('Editando “' + p.nombre + '” (demo)');
+      return;
+    }
+    const del = e.target.closest('[data-delete]');
+    if (del) {
+      const p = productos.find(x => x.id === Number(del.dataset.delete));
+      closeMenus();
+      showToast('Eliminar “' + p.nombre + '” requiere confirmación');
+    }
+  });
+  function closeMenus() { $$('.row-menu.open').forEach(m => m.classList.remove('open')); }
+  document.addEventListener('click', closeMenus);
+
+  /* ---------- Modal nuevo producto ---------- */
+  const productModal = $('#product-modal');
+  function openProductModal() {
+    productModal.classList.add('open');
+    productModal.setAttribute('aria-hidden', 'false');
+    $('#product-form').reset();
+    $('#f-stock').value = '0';
+    $$('.field.invalid').forEach(f => f.classList.remove('invalid'));
+    setTimeout(() => $('#f-nombre').focus(), 50);
+  }
+  function closeProductModal() {
+    productModal.classList.remove('open');
+    productModal.setAttribute('aria-hidden', 'true');
+  }
+  $('#open-product-modal').addEventListener('click', openProductModal);
+  $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeProductModal));
+  productModal.addEventListener('click', (e) => { if (e.target === productModal) closeProductModal(); });
+
+  $('#product-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nombre = $('#f-nombre').value.trim();
+    const precio = Number($('#f-precio').value);
+    const categoria = $('#f-categoria').value;
+    const deposito = Number($('#f-stock').value) || 0;
+    const minimo = Number($('#f-minimo').value) || 0;
+    let valid = true;
+    $('#f-nombre-wrap').classList.toggle('invalid', !nombre);
+    if (!nombre) valid = false;
+    $('#f-precio-wrap').classList.toggle('invalid', !(precio > 0));
+    if (!(precio > 0)) valid = false;
+    if (!valid) return;
+    const newId = Math.max(0, ...productos.map(p => p.id)) + 1;
+    productos.push({ id: newId, nombre, categoria, precio, deposito, consignado: 0, minimo });
+    if (statusFilter && getStatus({ deposito, consignado: 0, minimo }).key !== statusFilter) {
+      statusFilter = '';
+      $$('#prod-status .chip').forEach(b => b.classList.toggle('active', !b.dataset.status));
+    }
+    updateCounts();
+    closeProductModal();
+    renderProductos();
+    showToast('Producto “' + nombre + '” creado (demo)');
+  });
+
+  /* ---------- Ventas + panel lateral ---------- */
+  let saleFilter = '';
+  function renderSales() {
+    const rows = ventas.filter(v => !saleFilter || v.origen === saleFilter);
+    $('#sale-results').textContent = rows.length + (rows.length === 1 ? ' venta reciente' : ' ventas recientes');
+    const tbody = $('#sales-tbody');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No hay ventas para este filtro.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(v => {
+      const unidades = v.lineas.reduce((s, l) => s + l.cantidad, 0);
+      const origen = v.origen === 'rendicion'
+        ? '<span class="tag violet">Rendición</span>'
+        : '<span class="tag neutral">Venta directa</span>';
+      return `
+        <tr class="clickable-row" data-sale="${v.id}">
+          <td class="cell-mono">#${v.id}</td>
+          <td class="num">${v.fecha}</td>
+          <td>${origen}</td>
+          <td>${v.lineas.length} producto${v.lineas.length > 1 ? 's' : ''}</td>
+          <td class="right num">${unidades} u</td>
+          <td class="right num cell-main">${money(v.total)}</td>
+          <td><svg class="icon" style="width:15px;height:15px;color:#a8a8a8"><use href="#i-chevron-right"/></svg></td>
+        </tr>`;
+    }).join('');
+  }
+
+  $$('#sale-filter button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      saleFilter = btn.dataset.origin;
+      $$('#sale-filter button').forEach(b => b.classList.toggle('active', b === btn));
+      renderSales();
+    });
+  });
+
+  const drawer = $('#sale-drawer');
+  const drawerOverlay = $('#drawer-overlay');
+  function openSale(id) {
+    const v = ventas.find(x => x.id === id);
+    if (!v) return;
+    const unidades = v.lineas.reduce((s, l) => s + l.cantidad, 0);
+    $('#drawer-eyebrow').textContent = v.origen === 'rendicion' ? 'Rendición de consignación' : 'Venta directa';
+    $('#drawer-title').textContent = 'Venta #' + v.id;
+    $('#drawer-subtitle').textContent = v.fecha + ' · ' + unidades + ' unidades';
+    $('#drawer-body').innerHTML = `
+      <div class="sale-meta">
+        <div class="meta-box"><div class="meta-k">Origen</div><div class="meta-v">${v.origen === 'rendicion' ? 'Rendición' : 'Directa'}</div></div>
+        <div class="meta-box"><div class="meta-k">Productos</div><div class="meta-v">${v.lineas.length} línea${v.lineas.length > 1 ? 's' : ''}</div></div>
+      </div>
+      <div class="detail-list">
+        ${v.lineas.map(l => `
+          <div class="detail-item">
+            <div>
+              <div class="detail-name">${l.nombre}</div>
+              <div class="detail-meta">${l.cantidad} × ${money(l.precio)}</div>
+            </div>
+            <div class="cell-main num">${money(l.cantidad * l.precio)}</div>
+          </div>`).join('')}
+      </div>
+      <div class="detail-total"><span>Total</span><span class="num">${money(v.total)}</span></div>
+      ${v.origen === 'rendicion' ? `<div class="info-box"><svg class="icon"><use href="#i-info"/></svg><span>Esta venta se originó en una rendición de consignación y no puede eliminarse.</span></div>` : ''}`;
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    drawerOverlay.classList.add('open');
+  }
+  function closeSale() {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    drawerOverlay.classList.remove('open');
+  }
+  $('#sales-tbody').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-sale]');
+    if (row) openSale(Number(row.dataset.sale));
+  });
+  $('#drawer-close').addEventListener('click', closeSale);
+  $('#drawer-close-btn').addEventListener('click', closeSale);
+  drawerOverlay.addEventListener('click', closeSale);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (productModal.classList.contains('open')) closeProductModal();
+    else if (drawer.classList.contains('open')) closeSale();
+    else if (rail.classList.contains('open')) closeRail();
+  });
+
+  updateCounts();
+  renderProductos();
+  renderSales();
+
+  const initialView = location.hash.replace('#', '');
+  if (crumbLabels[initialView]) switchView(initialView);
+  window.addEventListener('hashchange', () => {
+    const view = location.hash.replace('#', '');
+    if (crumbLabels[view]) switchView(view);
+  });
+</script>
+</body>
+</html>

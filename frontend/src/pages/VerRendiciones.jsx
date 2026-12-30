@@ -4,12 +4,14 @@ import { useRendicionesConsignacion } from '../hooks/useRendiciones';
 import styles from './Consignaciones.module.css';
 
 export default function VerRendiciones({ consignacion, onClose }) {
-  const { data, isLoading } = useRendicionesConsignacion(consignacion?.id);
+  const { data, isLoading, isError, error } = useRendicionesConsignacion(consignacion?.id);
   const loading = !!consignacion && isLoading;
 
   return (
-    <Modal isOpen={!!consignacion} onClose={onClose} title={`Rendiciones - Consignación #${consignacion?.id}`}>
-      {loading ? <Loading /> : (
+    <Modal isOpen={!!consignacion} onClose={onClose} title={`Rendiciones de la consignación #${consignacion?.id}`}>
+      {loading ? <Loading /> : isError ? (
+        <p className={styles.inlineError}>No se pudieron cargar las rendiciones: {error.message}</p>
+      ) : (
         data && data.length > 0 ? (
           <div className={styles.rendicionesList}>
             {data.map((r) => (

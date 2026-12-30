@@ -1,4 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import Icon from './Icon';
 import styles from './ActionMenu.module.css';
 
 export default function ActionMenu({ actions }) {
@@ -8,7 +9,7 @@ export default function ActionMenu({ actions }) {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button className={styles.trigger} aria-label="Acciones">
-          ⋮
+          <Icon name="dots" size={17} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

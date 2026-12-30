@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta A · Claridad operativa — LuAdministra</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #0f766e;
+    --primary-hover: #115e59;
+    --primary-soft: #ccfbf1;
+    --danger: #b91c1c;
+    --danger-soft: #fee2e2;
+    --warning: #92400e;
+    --warning-soft: #fef3c7;
+    --success: #166534;
+    --success-soft: #dcfce7;
+    --info: #1d4ed8;
+    --info-soft: #dbeafe;
+    --sidebar: #0f172a;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  html { font-size: 16px; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .icon {
+    width: 18px; height: 18px; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* ---------- Shell ---------- */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; width: 248px;
+    background: var(--sidebar); color: #cbd5e1;
+    display: flex; flex-direction: column;
+    padding: 18px 14px; z-index: 40;
+    transition: transform .2s ease;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #2dd4bf, #0f766e);
+    color: #fff; display: grid; place-items: center;
+    box-shadow: 0 8px 18px rgba(13, 148, 136, .32);
+  }
+  .brand-mark .icon { width: 20px; height: 20px; }
+  .brand-name { color: #f8fafc; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .brand-sub { color: #94a3b8; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; margin-top: 1px; }
+  .nav { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; padding-bottom: 10px; }
+  .nav-label {
+    font-size: 10px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: #64748b; padding: 0 10px 5px;
+  }
+  .nav-link {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 8px;
+    color: #cbd5e1; text-decoration: none;
+    font-size: 13.5px; font-weight: 500;
+    transition: background .15s, color .15s;
+  }
+  .nav-link .icon { width: 17px; height: 17px; opacity: .9; }
+  .nav-link:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .nav-link.active { background: rgba(45, 212, 191, .14); color: #5eead4; }
+  .nav-link.active .icon { opacity: 1; }
+  .sidebar-foot {
+    margin-top: auto; padding: 14px 8px 0;
+    border-top: 1px solid rgba(255,255,255,.08);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .proto-chip {
+    align-self: flex-start; font-size: 10.5px; font-weight: 700;
+    letter-spacing: .07em; text-transform: uppercase;
+    color: #5eead4; background: rgba(45,212,191,.12);
+    border-radius: 999px; padding: 4px 9px;
+  }
+  .back-link {
+    color: #94a3b8; font-size: 12px; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 0;
+  }
+  .back-link:hover { color: #e2e8f0; }
+  .back-link .icon { width: 14px; height: 14px; }
+
+  .main { flex: 1; margin-left: 248px; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    height: 64px; background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 28px; position: sticky; top: 0; z-index: 30;
+  }
+  .menu-btn {
+    display: none; width: 38px; height: 38px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--surface);
+    align-items: center; justify-content: center; color: var(--text);
+  }
+  .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .crumbs .sep { color: var(--border-strong); }
+  .crumbs strong { color: var(--text); font-weight: 600; }
+  .top-search { position: relative; margin-left: auto; width: min(320px, 32vw); }
+  .top-search input {
+    width: 100%; height: 38px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    padding: 0 12px 0 36px; font-size: 13px;
+  }
+  .top-search input:focus { outline: none; border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(15,118,110,.1); }
+  .top-search .icon { position: absolute; left: 11px; top: 10px; width: 16px; height: 16px; color: var(--muted); }
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 9px;
+    border: 1px solid transparent; background: transparent;
+    display: grid; place-items: center; color: var(--muted); position: relative;
+  }
+  .icon-btn:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+  .dot-badge::after {
+    content: ''; position: absolute; top: 8px; right: 9px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #dc2626; border: 2px solid #fff;
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%; margin-left: 4px;
+    background: linear-gradient(135deg, #0f766e, #14b8a6);
+    color: #fff; display: grid; place-items: center;
+    font-size: 12px; font-weight: 700;
+  }
+  .content { padding: 26px 28px 44px; max-width: 1440px; width: 100%; margin: 0 auto; }
+
+  /* ---------- Views & common ---------- */
+  .view { display: none; }
+  .view.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+  h1 { font-size: 24px; line-height: 1.15; letter-spacing: -.025em; margin: 0 0 4px; font-weight: 700; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 0; }
+  .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 38px; padding: 0 14px; border-radius: 9px;
+    border: 1px solid transparent; font-size: 13px; font-weight: 600;
+    transition: background .15s, border-color .15s, transform .1s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn .icon { width: 16px; height: 16px; }
+  .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 1px 2px rgba(15,118,110,.25); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-ghost { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-soft { background: var(--primary-soft); color: var(--primary); }
+  .btn-soft:hover { background: #99f6e4; }
+  .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .card-title { font-size: 14px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .card-sub { font-size: 12px; color: var(--muted); }
+  .link-btn { border: 0; background: none; color: var(--primary); font-size: 12px; font-weight: 600; padding: 2px; }
+  .link-btn:hover { text-decoration: underline; }
+
+  /* ---------- Dashboard ---------- */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px; }
+  .kpi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .kpi-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
+  .kpi-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+  .kpi-value { font-size: 29px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .kpi-foot { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tone-teal { background: #ccfbf1; color: #0f766e; }
+  .tone-blue { background: #dbeafe; color: #1d4ed8; }
+  .tone-danger { background: #fee2e2; color: #b91c1c; }
+  .tone-violet { background: #ede9fe; color: #6d28d9; }
+  .tone-amber { background: #fef3c7; color: #b45309; }
+  .tone-slate { background: #f1f5f9; color: #475569; }
+  .tone-green { background: #dcfce7; color: #15803d; }
+
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+  .alert-row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #f1f5f9; }
+  .alert-row:last-child { border-bottom: 0; }
+  .alert-ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+  .alert-main { min-width: 0; flex: 1; }
+  .alert-title { font-size: 13px; font-weight: 600; }
+  .alert-meta { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .alert-side { display: flex; align-items: center; gap: 8px; flex: none; }
+  .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 16px 16px; }
+  .quick-btn {
+    display: flex; align-items: center; gap: 9px; text-align: left;
+    padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); font-size: 12.5px; font-weight: 600;
+    transition: border-color .15s, background .15s, color .15s;
+  }
+  .quick-btn .icon { width: 17px; height: 17px; color: var(--primary); }
+  .quick-btn:hover { border-color: var(--primary); background: #f0fdfa; color: var(--primary); }
+  .quick-note { padding: 0 16px 16px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  .mini-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .mini-table th { text-align: left; padding: 9px 16px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); background: #fafbfc; }
+  .mini-table td { padding: 10px 16px; border-bottom: 1px solid #f1f5f9; }
+  .mini-table tr:last-child td { border-bottom: 0; }
+  .mini-table .num { text-align: right; }
+
+  /* ---------- Badges & tables ---------- */
+  .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; line-height: 1.4; }
+  .badge.ok { background: var(--success-soft); color: var(--success); }
+  .badge.low { background: var(--warning-soft); color: var(--warning); }
+  .badge.out { background: var(--danger-soft); color: var(--danger); }
+  .badge.info { background: var(--info-soft); color: var(--info); }
+  .badge.neutral { background: #f1f5f9; color: #475569; }
+  .badge.violet { background: #ede9fe; color: #6d28d9; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .table-toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .search-box { position: relative; flex: 1; min-width: 200px; max-width: 330px; }
+  .search-box .icon { position: absolute; left: 11px; top: 10px; width: 16px; height: 16px; color: var(--muted); }
+  .search-box input { width: 100%; height: 36px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px 0 34px; font-size: 13px; background: var(--surface); }
+  .search-box input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,118,110,.1); }
+  .control {
+    height: 36px; border: 1px solid var(--border); border-radius: 9px;
+    padding: 0 28px 0 10px; font-size: 13px; background: var(--surface);
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 9px center;
+  }
+  .control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,118,110,.1); }
+  .toolbar-count { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .table-wrap { overflow-x: auto; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding: 10px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; background: #fafbfc; }
+  table.data td { padding: 11px 16px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
+  table.data tbody tr:last-child td { border-bottom: 0; }
+  table.data tbody tr:hover { background: #f8fafc; }
+  .product-cell { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+  .product-ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+  .product-ico .icon { width: 17px; height: 17px; }
+  .product-name { font-weight: 600; color: var(--text); }
+  .product-cat { font-size: 11.5px; color: var(--muted); }
+  .stock-meter { width: 76px; height: 5px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin-top: 5px; }
+  .stock-meter span { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+  .stock-meter.low span { background: #d97706; }
+  .stock-meter.out span { background: #dc2626; }
+  .cell-main { font-weight: 600; }
+  .cell-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .kebab-wrap { position: relative; display: inline-block; }
+  .kebab { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; display: grid; place-items: center; color: var(--muted); }
+  .kebab:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+  .row-menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 28px rgba(15,23,42,.14); padding: 4px; min-width: 132px; display: none; z-index: 20; }
+  .row-menu.open { display: block; }
+  .row-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; }
+  .row-menu button:hover { background: var(--surface-2); }
+  .row-menu button.danger { color: var(--danger); }
+  .empty-row td { text-align: center; padding: 28px 16px; color: var(--muted); }
+
+  /* ---------- Ventas ---------- */
+  .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .metric { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+  .metric-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+  .metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--muted); }
+  .metric-value { font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-top: 1px; }
+  .segmented { display: inline-flex; padding: 3px; background: #f1f5f9; border-radius: 9px; gap: 2px; }
+  .segmented button { border: 0; background: transparent; padding: 6px 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-radius: 7px; }
+  .segmented button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+  .clickable-row { cursor: pointer; }
+  .row-arrow { color: var(--muted); width: 16px; height: 16px; }
+
+  /* ---------- Modal / Drawer / Toast ---------- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,.45);
+    display: grid; place-items: center; padding: 20px; z-index: 80;
+    opacity: 0; visibility: hidden; transition: opacity .18s, visibility .18s;
+  }
+  .modal-overlay.open { opacity: 1; visibility: visible; }
+  .modal { width: min(520px, 100%); background: var(--surface); border-radius: 14px; box-shadow: 0 24px 60px rgba(15,23,42,.25); transform: translateY(8px) scale(.99); transition: transform .18s; max-height: 90vh; overflow: auto; }
+  .modal-overlay.open .modal { transform: none; }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 0; }
+  .modal-title { font-size: 17px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  .modal-desc { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; }
+  .modal-body { padding: 16px 20px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; font-weight: 600; color: #475569; }
+  .field input, .field select { height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 11px; background: var(--surface); font-size: 13px; width: 100%; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,118,110,.12); }
+  .field .hint { font-size: 11px; color: var(--muted); }
+  .field .error { font-size: 11px; color: var(--danger); display: none; }
+  .field.invalid input { border-color: var(--danger); }
+  .field.invalid .error { display: block; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 20px; }
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; }
+  .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); background: var(--surface); z-index: 60; transform: translateX(100%); transition: transform .22s ease; box-shadow: -16px 0 40px rgba(15,23,42,.15); display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .drawer-head { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .drawer-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; letter-spacing: -.015em; }
+  .drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+  .drawer-foot { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+  .detail-list { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+  .detail-item { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+  .detail-item:last-child { border-bottom: 0; }
+  .detail-name { font-weight: 500; }
+  .detail-meta { font-size: 11.5px; color: var(--muted); }
+  .detail-total { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); font-size: 16px; font-weight: 700; }
+  .info-box { display: flex; gap: 8px; padding: 10px 12px; background: #eff6ff; border-radius: 9px; color: #1e40af; font-size: 12px; line-height: 1.45; margin-top: 14px; }
+  .info-box .icon { width: 16px; height: 16px; margin-top: 1px; }
+  .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .toast { background: #0f172a; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 30px rgba(15,23,42,.25); display: flex; gap: 8px; align-items: center; animation: toastIn .2s ease; max-width: 340px; }
+  .toast .icon { color: #5eead4; width: 16px; height: 16px; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .scrim { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 35; }
+
+  @media (max-width: 1100px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 860px) {
+    .sidebar { transform: translateX(-100%); box-shadow: 12px 0 40px rgba(15,23,42,.25); }
+    .sidebar.open { transform: none; }
+    .scrim.open { display: block; }
+    .main { margin-left: 0; }
+    .menu-btn { display: inline-flex; }
+    .topbar { padding: 0 16px; }
+    .top-search { display: none; }
+    .top-actions { margin-left: auto; }
+    .content { padding: 18px 16px 36px; }
+  }
+  @media (max-width: 600px) {
+    .kpi-grid { gap: 10px; }
+    .kpi { padding: 12px; }
+    .kpi-value { font-size: 24px; }
+    .metrics { grid-template-columns: 1fr; }
+    .page-head { align-items: stretch; }
+    .head-actions { width: 100%; }
+    .head-actions .btn { flex: 1; }
+    .quick-grid { grid-template-columns: 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .alert-side .badge { display: none; }
+    .toolbar-count { margin-left: 0; }
+    .product-cell { min-width: 180px; }
+  }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m21 8-9-5-9 5 9 5 9-5Zm0 0v8l-9 5-9-5V8m9 5v8"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.8a1 1 0 0 0 1-.8L21 7H6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 21a2 2 0 0 0 2-2h13"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M21 7v5h-5"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-sun"/></svg></span>
+      <div>
+        <div class="brand-name">Casa del Sol</div>
+        <div class="brand-sub">Inventario</div>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Principal">
+      <div>
+        <div class="nav-label">General</div>
+        <a class="nav-link active" href="#" data-view="dashboard"><svg class="icon"><use href="#i-home"/></svg>Resumen</a>
+      </div>
+      <div>
+        <div class="nav-label">Stock</div>
+        <a class="nav-link" href="#" data-soon="Materias Primas"><svg class="icon"><use href="#i-flask"/></svg>Materias Primas</a>
+        <a class="nav-link" href="#" data-view="productos"><svg class="icon"><use href="#i-box"/></svg>Productos</a>
+      </div>
+      <div>
+        <div class="nav-label">Operaciones</div>
+        <a class="nav-link" href="#" data-soon="Compras"><svg class="icon"><use href="#i-cart"/></svg>Compras</a>
+        <a class="nav-link" href="#" data-soon="Recetas"><svg class="icon"><use href="#i-book"/></svg>Recetas</a>
+        <a class="nav-link" href="#" data-soon="Lotes"><svg class="icon"><use href="#i-layers"/></svg>Lotes</a>
+        <a class="nav-link" href="#" data-view="ventas"><svg class="icon"><use href="#i-receipt"/></svg>Ventas</a>
+        <a class="nav-link" href="#" data-soon="Consignaciones"><svg class="icon"><use href="#i-truck"/></svg>Consignaciones</a>
+      </div>
+      <div>
+        <div class="nav-label">Configuración</div>
+        <a class="nav-link" href="#" data-soon="Categorías"><svg class="icon"><use href="#i-folder"/></svg>Categorías</a>
+        <a class="nav-link" href="#" data-soon="Consignatarios"><svg class="icon"><use href="#i-user"/></svg>Consignatarios</a>
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="proto-chip">Propuesta A</span>
+      <a class="back-link" href="./index.html"><svg class="icon"><use href="#i-arrow-left"/></svg>Volver a propuestas</a>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" id="menu-btn" aria-label="Abrir menú"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <div class="crumbs">
+        <span>Casa del Sol</span>
+        <span class="sep">/</span>
+        <strong id="crumb-current">Resumen</strong>
+      </div>
+      <div class="top-search">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="global-search" type="search" placeholder="Buscar productos, ventas, insumos...">
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn dot-badge" id="notif-btn" aria-label="Notificaciones"><svg class="icon"><use href="#i-bell"/></svg></button>
+        <div class="avatar" title="Valentín">VS</div>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== DASHBOARD ==================== -->
+      <section class="view active" data-view="dashboard">
+        <div class="page-head">
+          <div>
+            <h1>Resumen</h1>
+            <p class="subtitle">Lunes 28 de diciembre · Tu inventario, de un vistazo</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" data-toast="Exportando libro Excel completo…"><svg class="icon"><use href="#i-download"/></svg>Exportar todo</button>
+            <button class="btn btn-primary" data-go="ventas"><svg class="icon"><use href="#i-plus"/></svg>Nueva venta</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-top">
+              <span class="kpi-label">Materias primas</span>
+              <span class="kpi-icon tone-teal"><svg class="icon"><use href="#i-flask"/></svg></span>
+            </div>
+            <div class="kpi-value">12</div>
+            <div class="kpi-foot"><span class="badge low">1 bajo mínimo</span><span>10 con stock saludable</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-top">
+              <span class="kpi-label">Productos terminados</span>
+              <span class="kpi-icon tone-blue"><svg class="icon"><use href="#i-box"/></svg></span>
+            </div>
+            <div class="kpi-value">8</div>
+            <div class="kpi-foot"><span class="badge low">3 requieren atención</span><span>5 disponibles</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-top">
+              <span class="kpi-label">Alertas activas</span>
+              <span class="kpi-icon tone-danger"><svg class="icon"><use href="#i-alert"/></svg></span>
+            </div>
+            <div class="kpi-value">4</div>
+            <div class="kpi-foot"><span>2 de stock</span><span>·</span><span>2 de vencimiento</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-top">
+              <span class="kpi-label">Consignaciones abiertas</span>
+              <span class="kpi-icon tone-violet"><svg class="icon"><use href="#i-truck"/></svg></span>
+            </div>
+            <div class="kpi-value">3</div>
+            <div class="kpi-foot"><span>6 productos fuera del depósito</span></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Requieren atención</h2>
+                <div class="card-sub">Ordenado por urgencia</div>
+              </div>
+              <span class="badge out">4 alertas</span>
+            </div>
+            <div>
+              <div class="alert-row">
+                <span class="alert-ico tone-danger"><svg class="icon"><use href="#i-box"/></svg></span>
+                <div class="alert-main">
+                  <div class="alert-title">Shampoo en Barra - Cabello Seco</div>
+                  <div class="alert-meta">Sin stock en depósito · 5 u consignadas</div>
+                </div>
+                <div class="alert-side">
+                  <span class="badge out">Sin stock</span>
+                  <button class="btn btn-soft btn-sm" data-toast="Ir a producir lote de Shampoo Seco">Producir</button>
+                </div>
+              </div>
+              <div class="alert-row">
+                <span class="alert-ico tone-danger"><svg class="icon"><use href="#i-layers"/></svg></span>
+                <div class="alert-main">
+                  <div class="alert-title">Lote #12 · Shampoo Normal</div>
+                  <div class="alert-meta">Vencido el 20/12/2026 · quedan 4 u en depósito</div>
+                </div>
+                <div class="alert-side">
+                  <span class="badge out">Vencido</span>
+                  <button class="btn btn-soft btn-sm" data-toast="Abriendo lote #12">Ver lote</button>
+                </div>
+              </div>
+              <div class="alert-row">
+                <span class="alert-ico tone-amber"><svg class="icon"><use href="#i-box"/></svg></span>
+                <div class="alert-main">
+                  <div class="alert-title">Desodorante en Barra</div>
+                  <div class="alert-meta">2 u en depósito · mínimo 5 u</div>
+                </div>
+                <div class="alert-side">
+                  <span class="badge low">Stock bajo</span>
+                  <button class="btn btn-soft btn-sm" data-toast="Ir a producir Desodorante en Barra">Producir</button>
+                </div>
+              </div>
+              <div class="alert-row">
+                <span class="alert-ico tone-amber"><svg class="icon"><use href="#i-flask"/></svg></span>
+                <div class="alert-main">
+                  <div class="alert-title">Aceite Esencial de Lavanda</div>
+                  <div class="alert-meta">12 ml disponibles · mínimo 15 ml</div>
+                </div>
+                <div class="alert-side">
+                  <span class="badge low">Stock bajo</span>
+                  <button class="btn btn-soft btn-sm" data-toast="Ir a registrar compra de lavanda">Comprar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Accesos rápidos</h2>
+                <div class="card-sub">Movimientos frecuentes</div>
+              </div>
+            </div>
+            <div class="quick-grid">
+              <button class="quick-btn" data-go="ventas"><svg class="icon"><use href="#i-receipt"/></svg>Registrar venta</button>
+              <button class="quick-btn" data-toast="Abriendo formulario de compra"><svg class="icon"><use href="#i-cart"/></svg>Registrar compra</button>
+              <button class="quick-btn" data-toast="Abriendo formulario de producción"><svg class="icon"><use href="#i-layers"/></svg>Producir lote</button>
+              <button class="quick-btn" data-toast="Abriendo nueva consignación"><svg class="icon"><use href="#i-truck"/></svg>Nueva consignación</button>
+            </div>
+            <p class="quick-note">Cada movimiento descuenta o repone stock automáticamente y queda registrado en el historial.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Materias primas</h2>
+              <button class="link-btn" data-soon="Materias Primas">Ver todas</button>
+            </div>
+            <div class="table-wrap">
+              <table class="mini-table">
+                <thead><tr><th>Insumo</th><th class="num">Stock</th><th class="num">Mínimo</th><th>Estado</th></tr></thead>
+                <tbody>
+                  <tr><td>Manteca de Karité</td><td class="num">500 g</td><td class="num">200 g</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Aceite de Coco</td><td class="num">300 ml</td><td class="num">150 ml</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Bicarbonato de Sodio</td><td class="num">1.000 g</td><td class="num">500 g</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Arcilla Blanca</td><td class="num">800 g</td><td class="num">300 g</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Aceite Esencial de Lavanda</td><td class="num">12 ml</td><td class="num">15 ml</td><td><span class="badge low">Bajo</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Productos terminados</h2>
+              <button class="link-btn" data-go="productos">Ver todos</button>
+            </div>
+            <div class="table-wrap">
+              <table class="mini-table">
+                <thead><tr><th>Producto</th><th class="num">Depósito</th><th class="num">Consig.</th><th>Estado</th></tr></thead>
+                <tbody>
+                  <tr><td>Shampoo en Barra - Cabello Normal</td><td class="num">8 u</td><td class="num">4 u</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Jabón Facial Natural</td><td class="num">12 u</td><td class="num">6 u</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Pasta Dental Natural</td><td class="num">7 u</td><td class="num">2 u</td><td><span class="badge ok">OK</span></td></tr>
+                  <tr><td>Desodorante en Barra</td><td class="num">2 u</td><td class="num">0 u</td><td><span class="badge low">Bajo</span></td></tr>
+                  <tr><td>Shampoo en Barra - Cabello Seco</td><td class="num">0 u</td><td class="num">5 u</td><td><span class="badge out">Sin stock</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PRODUCTOS ==================== -->
+      <section class="view" data-view="productos">
+        <div class="page-head">
+          <div>
+            <h1>Productos</h1>
+            <p class="subtitle"><span id="prod-count">8 productos</span> · stock en depósito y consignado en un solo lugar</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" data-toast="Descargando productos.csv"><svg class="icon"><use href="#i-download"/></svg>Exportar CSV</button>
+            <button class="btn btn-primary" id="open-product-modal"><svg class="icon"><use href="#i-plus"/></svg>Nuevo producto</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-toolbar">
+            <div class="search-box">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input id="prod-search" type="search" placeholder="Buscar por nombre o categoría...">
+            </div>
+            <select class="control" id="prod-category" aria-label="Filtrar por categoría">
+              <option value="">Todas las categorías</option>
+              <option>Shampoos</option>
+              <option>Cuidado Bucal</option>
+              <option>Desodorantes</option>
+              <option>Rostro y Cuidado Facial</option>
+            </select>
+            <select class="control" id="prod-sort" aria-label="Ordenar productos">
+              <option value="nombre">Ordenar: nombre</option>
+              <option value="precio">Ordenar: mayor precio</option>
+              <option value="stock">Ordenar: menor stock</option>
+            </select>
+            <span class="toolbar-count" id="prod-results">8 resultados</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Precio</th>
+                  <th>En depósito</th>
+                  <th class="num">Consignado</th>
+                  <th class="num">Mínimo</th>
+                  <th>Estado</th>
+                  <th style="width:48px"></th>
+                </tr>
+              </thead>
+              <tbody id="prod-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VENTAS ==================== -->
+      <section class="view" data-view="ventas">
+        <div class="page-head">
+          <div>
+            <h1>Ventas</h1>
+            <p class="subtitle">Ventas directas y rendiciones de consignación · Diciembre 2026</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" data-toast="Descargando ventas.csv"><svg class="icon"><use href="#i-download"/></svg>Exportar CSV</button>
+            <button class="btn btn-primary" data-toast="Abriendo formulario de nueva venta"><svg class="icon"><use href="#i-plus"/></svg>Registrar venta</button>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <span class="metric-icon tone-teal"><svg class="icon"><use href="#i-receipt"/></svg></span>
+            <div><div class="metric-label">Total del mes</div><div class="metric-value num">$42.300</div></div>
+          </div>
+          <div class="metric">
+            <span class="metric-icon tone-blue"><svg class="icon"><use href="#i-trend"/></svg></span>
+            <div><div class="metric-label">Ventas registradas</div><div class="metric-value num">18</div></div>
+          </div>
+          <div class="metric">
+            <span class="metric-icon tone-violet"><svg class="icon"><use href="#i-box"/></svg></span>
+            <div><div class="metric-label">Ticket promedio</div><div class="metric-value num">$2.350</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-toolbar">
+            <div class="segmented" id="sale-filter" role="tablist" aria-label="Filtrar ventas por origen">
+              <button class="active" data-origin="">Todas</button>
+              <button data-origin="directa">Ventas directas</button>
+              <button data-origin="rendicion">Rendiciones</button>
+            </div>
+            <span class="toolbar-count" id="sale-results">5 ventas recientes</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Venta</th>
+                  <th>Fecha</th>
+                  <th>Origen</th>
+                  <th>Productos</th>
+                  <th class="num">Total</th>
+                  <th style="width:48px"></th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Modal nuevo producto -->
+<div class="modal-overlay" id="product-modal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="product-modal-title">Nuevo producto</h2>
+        <p class="modal-desc">Se crea con stock en depósito y sin unidades consignadas.</p>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <form id="product-form" novalidate>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field full" id="f-nombre-wrap">
+            <label for="f-nombre">Nombre / variante</label>
+            <input id="f-nombre" name="nombre" placeholder="Ej. Crema Corporal de Lavanda" autocomplete="off">
+            <span class="error">Requerido</span>
+          </div>
+          <div class="field" id="f-categoria-wrap">
+            <label for="f-categoria">Categoría</label>
+            <select id="f-categoria" name="categoria">
+              <option>Shampoos</option>
+              <option>Cuidado Bucal</option>
+              <option>Desodorantes</option>
+              <option>Rostro y Cuidado Facial</option>
+            </select>
+          </div>
+          <div class="field" id="f-precio-wrap">
+            <label for="f-precio">Precio de venta ($)</label>
+            <input id="f-precio" name="precio" type="number" min="1" step="any" placeholder="850">
+            <span class="error">Ingresá un precio mayor a 0</span>
+          </div>
+          <div class="field">
+            <label for="f-stock">Stock inicial en depósito</label>
+            <input id="f-stock" name="stock" type="number" min="0" step="any" value="0">
+            <span class="hint">Dejalo en 0 si todavía no produjiste.</span>
+          </div>
+          <div class="field">
+            <label for="f-minimo">Stock mínimo</label>
+            <input id="f-minimo" name="minimo" type="number" min="0" step="any" placeholder="5">
+            <span class="hint">Opcional. Se usa para alertas.</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar producto</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Drawer detalle de venta -->
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="sale-drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2 class="drawer-title" id="drawer-title">Venta</h2>
+      <div id="drawer-subtitle" class="card-sub"></div>
+    </div>
+    <button class="icon-btn" id="drawer-close" aria-label="Cerrar detalle"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot">
+    <button class="btn btn-ghost" id="drawer-close-btn">Cerrar</button>
+  </div>
+</aside>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+  const $ = (sel, ctx = document) => ctx.querySelector(sel);
+  const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
+  const money = (n) => '$' + Number(n).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+
+  /* ---------- Datos de ejemplo ---------- */
+  const catTone = {
+    'Shampoos': 'tone-teal',
+    'Cuidado Bucal': 'tone-blue',
+    'Desodorantes': 'tone-amber',
+    'Rostro y Cuidado Facial': 'tone-violet'
+  };
+
+  const productos = [
+    { id: 1, nombre: 'Shampoo en Barra - Cabello Normal', categoria: 'Shampoos', precio: 850, deposito: 8, consignado: 4, minimo: 5 },
+    { id: 2, nombre: 'Shampoo en Barra - Cabello Graso', categoria: 'Shampoos', precio: 850, deposito: 3, consignado: 0, minimo: 5 },
+    { id: 3, nombre: 'Pasta Dental Natural', categoria: 'Cuidado Bucal', precio: 650, deposito: 7, consignado: 2, minimo: 5 },
+    { id: 4, nombre: 'Desodorante en Barra', categoria: 'Desodorantes', precio: 600, deposito: 2, consignado: 0, minimo: 5 },
+    { id: 5, nombre: 'Jabón Facial Natural', categoria: 'Rostro y Cuidado Facial', precio: 450, deposito: 12, consignado: 6, minimo: 5 },
+    { id: 6, nombre: 'Shampoo en Barra - Cabello Seco', categoria: 'Shampoos', precio: 850, deposito: 0, consignado: 5, minimo: 5 },
+    { id: 7, nombre: 'Bálsamo Labial Natural', categoria: 'Rostro y Cuidado Facial', precio: 350, deposito: 0, consignado: 0, minimo: 3 },
+    { id: 8, nombre: 'Crema Corporal de Lavanda', categoria: 'Rostro y Cuidado Facial', precio: 720, deposito: 9, consignado: 0, minimo: 4 }
+  ];
+
+  const ventas = [
+    {
+      id: 142, fecha: '24/12/2026', origen: 'directa',
+      lineas: [
+        { nombre: 'Shampoo en Barra - Cabello Normal', cantidad: 1, precio: 850 },
+        { nombre: 'Jabón Facial Natural', cantidad: 2, precio: 450 },
+        { nombre: 'Desodorante en Barra', cantidad: 1, precio: 600 }
+      ]
+    },
+    {
+      id: 141, fecha: '22/12/2026', origen: 'rendicion',
+      lineas: [{ nombre: 'Pasta Dental Natural', cantidad: 2, precio: 650 }]
+    },
+    {
+      id: 140, fecha: '21/12/2026', origen: 'directa',
+      lineas: [{ nombre: 'Shampoo en Barra - Cabello Graso', cantidad: 1, precio: 850 }]
+    },
+    {
+      id: 139, fecha: '19/12/2026', origen: 'rendicion',
+      lineas: [
+        { nombre: 'Shampoo en Barra - Cabello Normal', cantidad: 2, precio: 850 },
+        { nombre: 'Jabón Facial Natural', cantidad: 2, precio: 450 }
+      ]
+    },
+    {
+      id: 138, fecha: '18/12/2026', origen: 'directa',
+      lineas: [
+        { nombre: 'Pasta Dental Natural', cantidad: 1, precio: 650 },
+        { nombre: 'Desodorante en Barra', cantidad: 1, precio: 600 }
+      ]
+    }
+  ];
+  ventas.forEach(v => { v.total = v.lineas.reduce((s, l) => s + l.cantidad * l.precio, 0); });
+
+  /* ---------- Toast ---------- */
+  function showToast(message) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = '<svg class="icon"><use href="#i-check"/></svg><span></span>';
+    el.querySelector('span').textContent = message;
+    $('#toasts').appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(4px)';
+      el.style.transition = 'all .2s';
+      setTimeout(() => el.remove(), 220);
+    }, 2600);
+  }
+
+  /* ---------- Navegación ---------- */
+  const crumbLabels = { dashboard: 'Resumen', productos: 'Productos', ventas: 'Ventas' };
+  function switchView(view) {
+    $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+    $$('.nav-link').forEach(l => l.classList.toggle('active', l.dataset.view === view));
+    $('#crumb-current').textContent = crumbLabels[view] || view;
+    closeSidebar();
+    window.scrollTo({ top: 0 });
+  }
+  $$('.nav-link').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (link.dataset.view) switchView(link.dataset.view);
+      else showToast('Vista de ' + link.dataset.soon + ' no incluida en este prototipo');
+    });
+  });
+  $$('[data-go]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.go)));
+  $$('[data-soon]').forEach(el => {
+    if (el.classList.contains('nav-link')) return;
+    el.addEventListener('click', () => showToast('Vista de ' + el.dataset.soon + ' no incluida en este prototipo'));
+  });
+  $$('[data-toast]').forEach(btn => btn.addEventListener('click', () => showToast(btn.dataset.toast)));
+  $('#notif-btn').addEventListener('click', () => showToast('Tenés 4 alertas para revisar'));
+  $('#global-search').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      showToast('Búsqueda global: “' + e.target.value.trim() + '”');
+    }
+  });
+
+  /* ---------- Sidebar móvil ---------- */
+  const sidebar = $('#sidebar');
+  const scrim = $('#scrim');
+  function openSidebar() { sidebar.classList.add('open'); scrim.classList.add('open'); }
+  function closeSidebar() { sidebar.classList.remove('open'); scrim.classList.remove('open'); }
+  $('#menu-btn').addEventListener('click', openSidebar);
+  scrim.addEventListener('click', closeSidebar);
+
+  /* ---------- Productos ---------- */
+  function getStatus(p) {
+    if (p.deposito === 0) {
+      return p.consignado > 0
+        ? { label: 'Todo consignado', cls: 'out', meter: 'out' }
+        : { label: 'Agotado', cls: 'out', meter: 'out' };
+    }
+    if (p.deposito < p.minimo) return { label: 'Stock bajo', cls: 'low', meter: 'low' };
+    return { label: 'Disponible', cls: 'ok', meter: '' };
+  }
+
+  function renderProductos() {
+    const q = $('#prod-search').value.trim().toLowerCase();
+    const cat = $('#prod-category').value;
+    const sort = $('#prod-sort').value;
+
+    let rows = productos.filter(p =>
+      (!q || p.nombre.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q)) &&
+      (!cat || p.categoria === cat)
+    );
+
+    if (sort === 'precio') rows = [...rows].sort((a, b) => b.precio - a.precio);
+    else if (sort === 'stock') rows = [...rows].sort((a, b) => a.deposito - b.deposito);
+    else rows = [...rows].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+    $('#prod-count').textContent = productos.length + ' productos';
+    $('#prod-results').textContent = rows.length + (rows.length === 1 ? ' resultado' : ' resultados');
+
+    const tbody = $('#prod-tbody');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No encontramos productos con esos filtros.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(p => {
+      const st = getStatus(p);
+      const pct = p.minimo > 0 ? Math.min(100, Math.round((p.deposito / (p.minimo * 2)) * 100)) : 100;
+      return `
+        <tr>
+          <td>
+            <div class="product-cell">
+              <span class="product-ico ${catTone[p.categoria] || 'tone-slate'}"><svg class="icon"><use href="#i-box"/></svg></span>
+              <div>
+                <div class="product-name">${p.nombre}</div>
+                <div class="product-cat">${p.categoria}</div>
+              </div>
+            </div>
+          </td>
+          <td class="num cell-main">${money(p.precio)}</td>
+          <td>
+            <div class="cell-main num">${p.deposito} u</div>
+            <div class="stock-meter ${st.meter}"><span style="width:${pct}%"></span></div>
+          </td>
+          <td class="num">${p.consignado} u</td>
+          <td class="num">${p.minimo} u</td>
+          <td><span class="badge ${st.cls}">${st.label}</span></td>
+          <td>
+            <div class="kebab-wrap">
+              <button class="kebab" data-kebab="${p.id}" aria-label="Acciones de ${p.nombre}"><svg class="icon"><use href="#i-dots"/></svg></button>
+              <div class="row-menu" data-menu="${p.id}">
+                <button data-edit="${p.id}">Editar</button>
+                <button class="danger" data-delete="${p.id}">Eliminar</button>
+              </div>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  ['#prod-search', '#prod-category', '#prod-sort'].forEach(sel => {
+    $(sel).addEventListener('input', renderProductos);
+    $(sel).addEventListener('change', renderProductos);
+  });
+
+  $('#prod-tbody').addEventListener('click', (e) => {
+    const kebab = e.target.closest('[data-kebab]');
+    if (kebab) {
+      const menu = $('[data-menu="' + kebab.dataset.kebab + '"]');
+      const wasOpen = menu.classList.contains('open');
+      closeMenus();
+      if (!wasOpen) menu.classList.add('open');
+      e.stopPropagation();
+      return;
+    }
+    const edit = e.target.closest('[data-edit]');
+    if (edit) {
+      const p = productos.find(x => x.id === Number(edit.dataset.edit));
+      closeMenus();
+      showToast('Editando “' + p.nombre + '” (demo)');
+      return;
+    }
+    const del = e.target.closest('[data-delete]');
+    if (del) {
+      const p = productos.find(x => x.id === Number(del.dataset.delete));
+      closeMenus();
+      showToast('Eliminar “' + p.nombre + '” requiere confirmación');
+    }
+  });
+  function closeMenus() { $$('.row-menu.open').forEach(m => m.classList.remove('open')); }
+  document.addEventListener('click', closeMenus);
+
+  /* ---------- Modal nuevo producto ---------- */
+  const productModal = $('#product-modal');
+  function openProductModal() {
+    productModal.classList.add('open');
+    productModal.setAttribute('aria-hidden', 'false');
+    $('#product-form').reset();
+    $('#f-stock').value = '0';
+    $$('.field.invalid').forEach(f => f.classList.remove('invalid'));
+    setTimeout(() => $('#f-nombre').focus(), 50);
+  }
+  function closeProductModal() {
+    productModal.classList.remove('open');
+    productModal.setAttribute('aria-hidden', 'true');
+  }
+  $('#open-product-modal').addEventListener('click', openProductModal);
+  $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeProductModal));
+  productModal.addEventListener('click', (e) => { if (e.target === productModal) closeProductModal(); });
+
+  $('#product-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nombre = $('#f-nombre').value.trim();
+    const precio = Number($('#f-precio').value);
+    const categoria = $('#f-categoria').value;
+    const deposito = Number($('#f-stock').value) || 0;
+    const minimo = Number($('#f-minimo').value) || 0;
+    let valid = true;
+    $('#f-nombre-wrap').classList.toggle('invalid', !nombre);
+    if (!nombre) valid = false;
+    $('#f-precio-wrap').classList.toggle('invalid', !(precio > 0));
+    if (!(precio > 0)) valid = false;
+    if (!valid) return;
+    const newId = Math.max(0, ...productos.map(p => p.id)) + 1;
+    productos.push({ id: newId, nombre, categoria, precio, deposito, consignado: 0, minimo });
+    closeProductModal();
+    renderProductos();
+    showToast('Producto “' + nombre + '” creado (demo)');
+  });
+
+  /* ---------- Ventas + drawer ---------- */
+  let saleFilter = '';
+  function renderSales() {
+    const rows = ventas.filter(v => !saleFilter || v.origen === saleFilter);
+    $('#sale-results').textContent = rows.length + (rows.length === 1 ? ' venta reciente' : ' ventas recientes');
+    const tbody = $('#sales-tbody');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No hay ventas para este filtro.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(v => {
+      const unidades = v.lineas.reduce((s, l) => s + l.cantidad, 0);
+      const badge = v.origen === 'rendicion'
+        ? '<span class="badge violet">Rendición</span>'
+        : '<span class="badge neutral">Venta directa</span>';
+      return `
+        <tr class="clickable-row" data-sale="${v.id}">
+          <td class="cell-main">#${v.id}</td>
+          <td class="num">${v.fecha}</td>
+          <td>${badge}</td>
+          <td>${unidades} u · ${v.lineas.length} producto${v.lineas.length > 1 ? 's' : ''}</td>
+          <td class="num cell-main">${money(v.total)}</td>
+          <td><svg class="icon row-arrow"><use href="#i-chevron-right"/></svg></td>
+        </tr>`;
+    }).join('');
+  }
+
+  $$('#sale-filter button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      saleFilter = btn.dataset.origin;
+      $$('#sale-filter button').forEach(b => b.classList.toggle('active', b === btn));
+      renderSales();
+    });
+  });
+
+  const drawer = $('#sale-drawer');
+  const drawerOverlay = $('#drawer-overlay');
+  function openSale(id) {
+    const v = ventas.find(x => x.id === id);
+    if (!v) return;
+    const unidades = v.lineas.reduce((s, l) => s + l.cantidad, 0);
+    $('#drawer-title').textContent = 'Venta #' + v.id;
+    $('#drawer-subtitle').innerHTML = v.fecha + ' · ' + unidades + ' unidades · ' +
+      (v.origen === 'rendicion' ? 'Rendición de consignación' : 'Venta directa');
+    $('#drawer-body').innerHTML = `
+      <div class="detail-list">
+        ${v.lineas.map(l => `
+          <div class="detail-item">
+            <div>
+              <div class="detail-name">${l.nombre}</div>
+              <div class="detail-meta">${l.cantidad} × ${money(l.precio)}</div>
+            </div>
+            <div class="cell-main num">${money(l.cantidad * l.precio)}</div>
+          </div>`).join('')}
+      </div>
+      <div class="detail-total"><span>Total</span><span class="num">${money(v.total)}</span></div>
+      ${v.origen === 'rendicion' ? `<div class="info-box"><svg class="icon"><use href="#i-info"/></svg><span>Esta venta se originó en una rendición de consignación y no puede eliminarse.</span></div>` : ''}`;
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    drawerOverlay.classList.add('open');
+  }
+  function closeSale() {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    drawerOverlay.classList.remove('open');
+  }
+  $('#sales-tbody').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-sale]');
+    if (row) openSale(Number(row.dataset.sale));
+  });
+  $('#drawer-close').addEventListener('click', closeSale);
+  $('#drawer-close-btn').addEventListener('click', closeSale);
+  drawerOverlay.addEventListener('click', closeSale);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (productModal.classList.contains('open')) closeProductModal();
+    else if (drawer.classList.contains('open')) closeSale();
+    else if (sidebar.classList.contains('open')) closeSidebar();
+  });
+
+  renderProductos();
+  renderSales();
+
+  const initialView = location.hash.replace('#', '');
+  if (crumbLabels[initialView]) switchView(initialView);
+  window.addEventListener('hashchange', () => {
+    const view = location.hash.replace('#', '');
+    if (crumbLabels[view]) switchView(view);
+  });
+</script>
+</body>
+</html>

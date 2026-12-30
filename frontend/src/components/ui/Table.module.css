@@ -1,10 +1,24 @@
 .wrapper {
-  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
-.scrollWrapper {
-  max-height: 60vh;
-  overflow-y: auto;
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.4rem 1.8rem;
+  border-bottom: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+
+.tableWrap {
+  max-height: clamp(32rem, calc(100vh - 22rem), 70rem);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .sentinel {
@@ -13,48 +27,234 @@
 
 .table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 1.4rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 1.3rem;
 }
 
 .th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   text-align: left;
-  padding: 0.8rem 1rem;
-  font-weight: 600;
-  font-size: 1.3rem;
+  padding: 1.1rem 1.8rem;
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
   color: var(--color-text-secondary);
-  border-bottom: 2px solid var(--color-border);
+  background: var(--color-table-head-bg);
+  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 
 .td {
-  padding: 0.7rem 1rem;
-  border-bottom: 1px solid var(--color-border);
+  padding: 1.2rem 1.8rem;
+  border-bottom: 1px solid var(--color-table-row-border);
   vertical-align: middle;
 }
 
-.tbody tr:nth-child(even) {
-  background: var(--color-bg);
+.table tbody tr:last-child .td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--color-table-row-hover);
+}
+
+.alignRight {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.idCell {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .clickable {
   cursor: pointer;
 }
 
-.clickable:hover {
-  background: #eef2ff !important;
+.productCell {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  min-width: 22rem;
+}
+
+.productIcon {
+  width: 3.8rem;
+  height: 3.8rem;
+  border-radius: 1.2rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.productInfo {
+  min-width: 0;
+}
+
+.productName {
+  display: block;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.entityLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  text-align: left;
+  color: var(--color-primary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.25em;
+  border-radius: 0.3rem;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.entityLink:hover {
+  color: var(--color-primary-hover);
+  text-decoration-color: currentColor;
+}
+
+.entityLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.productSubtitle {
+  display: block;
+  font-size: 1.15rem;
+  color: var(--color-text-secondary);
+}
+
+.productBadge {
+  display: inline-flex;
+  margin-top: 0.35rem;
+}
+
+.stockCell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.stockValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stockValueLow {
+  color: var(--color-danger);
+}
+
+.stockMeter {
+  display: block;
+  width: 7.8rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-meter-track);
+  overflow: hidden;
+}
+
+.stockMeter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-sage);
+}
+
+.meterOk > span {
+  background: var(--color-sage);
+}
+
+.meterLow > span {
+  background: var(--color-warning);
+}
+
+.meterOut > span {
+  background: var(--color-danger);
+}
+
+.compact .tableWrap {
+  max-height: 36rem;
+}
+
+.compact .table {
+  font-size: 1.25rem;
+}
+
+.compact .th {
+  padding: 1rem 2rem;
+}
+
+.compact .td {
+  padding: 1rem 2rem;
+}
+
+.compact .productCell {
+  min-width: 12rem;
+  gap: 0.8rem;
+}
+
+.compact .productIcon {
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 1rem;
+}
+
+.compact .productSubtitle {
+  font-size: 1.1rem;
 }
 
 .empty {
-  padding: var(--spacing-xl);
+  margin: 0;
+  padding: 3rem 1.8rem;
   text-align: center;
   color: var(--color-text-secondary);
-  font-size: 1.4rem;
+  font-size: 1.3rem;
 }
 
 @media (max-width: 600px) {
   .wrapper {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .toolbar {
+    margin-bottom: var(--spacing-sm);
+    padding: 1.2rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .tableWrap,
+  .compact .tableWrap {
+    max-height: none;
     overflow-x: visible;
+    overscroll-behavior: auto;
+  }
+
+  .table,
+  .compact .table {
+    font-size: 1.4rem;
   }
 
   .table thead {
@@ -65,22 +265,25 @@
     display: block;
     padding: var(--spacing-md);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     margin-bottom: var(--spacing-sm);
     background: var(--color-surface);
+    box-shadow: var(--shadow-card);
   }
 
-  .table tbody tr:nth-child(even) {
+  .table tbody tr:hover {
     background: var(--color-surface);
   }
 
-  .td {
+  .td,
+  .compact .td {
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding: 0.4rem 0;
     border-bottom: none;
     gap: var(--spacing-sm);
+    text-align: left;
   }
 
   .td::before {
@@ -89,5 +292,32 @@
     color: var(--color-text-secondary);
     font-size: 1.2rem;
     flex-shrink: 0;
+  }
+
+  .td[data-label=''] {
+    justify-content: flex-end;
+  }
+
+  .productCell,
+  .compact .productCell {
+    min-width: 0;
+    gap: 0.8rem;
+  }
+
+  .productIcon {
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 1rem;
+  }
+
+  .stockCell {
+    align-items: flex-end;
+  }
+
+  .empty {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
   }
 }

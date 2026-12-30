@@ -1,26 +1,8 @@
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--spacing-lg);
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-}
-
-.pageTitle {
-  font-size: 2.2rem;
-  font-weight: 700;
-}
-
-.headerActions {
-  display: flex;
-  gap: var(--spacing-sm);
-}
-
 .filters {
   display: flex;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
+  gap: 0.9rem;
+  flex: 1 1 100%;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -30,15 +12,25 @@
   align-items: center;
   gap: var(--spacing-sm);
   font-size: 1.3rem;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
 .filterSelect {
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--color-border);
+  min-height: 44px;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
   font-size: 1.4rem;
+  color: var(--color-text);
   background: var(--color-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.filterSelect:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus);
 }
 
 .form {
@@ -69,25 +61,6 @@
   margin-top: var(--spacing-sm);
 }
 
-.actions {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.estadoPendiente {
-  color: var(--color-warning);
-  font-weight: 600;
-}
-
-.estadoParcial {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.estadoTotal {
-  color: var(--color-success);
-  font-weight: 600;
-}
 
 .despachoInfo {
   font-size: 1.4rem;
@@ -151,7 +124,7 @@
 }
 
 .removeBtn:hover {
-  background: #fee2e2;
+  background: var(--color-danger-soft);
   color: var(--color-danger-hover);
 }
 
@@ -240,6 +213,11 @@
   text-align: center;
 }
 
+.inlineError {
+  color: var(--color-danger);
+  font-size: 1.3rem;
+}
+
 .loadingMore {
   text-align: center;
   font-size: 1.3rem;
@@ -269,4 +247,92 @@
 .stockPendiente {
   font-weight: 700;
   color: var(--color-primary);
+}
+
+@media (max-width: 600px) {
+  .filters > * {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .filterLabel {
+    justify-content: space-between;
+  }
+
+  .filters > button {
+    width: 100%;
+  }
+
+  .formActions {
+    flex-wrap: wrap;
+  }
+
+  .formActions > * {
+    flex: 1 1 100%;
+  }
+
+  .rendicionProducto {
+    flex-wrap: wrap;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: var(--spacing-sm);
+  }
+
+  .rendicionProductoNombre {
+    flex: 1 1 100%;
+  }
+
+  .rendicionProductoDisponible {
+    flex: 1;
+  }
+
+  .rendicionProducto input {
+    flex: 0 0 9rem;
+    min-height: 44px;
+  }
+
+  .stockTable {
+    display: block;
+  }
+
+  .stockTable thead {
+    display: none;
+  }
+
+  .stockTable tbody,
+  .stockTable tr,
+  .stockTable td {
+    display: block;
+  }
+
+  .stockTable tbody tr {
+    padding: var(--spacing-sm) var(--spacing-md);
+    margin-bottom: var(--spacing-sm);
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+
+  .stockTable td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacing-md);
+    padding: 0.4rem 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  .stockTable td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    text-align: left;
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-secondary);
+  }
 }

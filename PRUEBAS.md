@@ -4,14 +4,15 @@ Checklist de funciones para probar la app a mano. Cada caso indica qué hacer y 
 
 ## 1. Dashboard (`/dashboard`)
 
-- [ ] Se ven las tarjetas (Materias Primas, Productos, Alertas) y las tablas de stock.
-- [ ] Un ítem con `stockActual < stockMinimo` (materia prima) aparece en "Alertas de stock mínimo".
-- [ ] Un producto con `stockEnDeposito < stockMinimo` aparece en "Alertas de stock mínimo" aunque tenga unidades consignadas.
+- [ ] Se ven los indicadores de Materias primas, Productos terminados, Alertas de stock y Lotes vencidos, junto con las tablas de stock.
+- [ ] Un ítem con `stockActual < stockMinimo` (materia prima) aparece en "Alertas de inventario" y en la tabla de materias primas con estado "Stock bajo".
+- [ ] Un producto con `stockEnDeposito < stockMinimo` aparece en "Alertas de inventario" aunque tenga unidades consignadas.
 - [ ] Un producto con todo su stock consignado (0 en depósito) alerta si su mínimo es mayor a 0.
-- [ ] Un lote vencido con unidades restantes en depósito aparece en "Alertas de vencimiento" (nombre, fecha, lote).
-- [ ] Un lote vencido sin unidades restantes en depósito (o cuyo producto no tiene stock en depósito) no aparece en "Alertas de vencimiento".
-- [ ] "Exportar MP" descarga un CSV con materias primas.
-- [ ] "Exportar PT" descarga un CSV con productos.
+- [ ] Un lote vencido con unidades restantes en depósito aparece en "Alertas de inventario" y en la tabla de vencimientos (nombre, fecha, lote).
+- [ ] Un lote vencido sin unidades restantes en depósito (o cuyo producto no tiene stock en depósito) no aparece en "Alertas de inventario".
+- [ ] Los accesos rápidos abren el alta correspondiente en Ventas, Compras, Lotes y Consignaciones; el modal se abre una sola vez y la URL queda sin `?nuevo=1`.
+- [ ] "Exportar libro completo" descarga el archivo Excel con todas las hojas; si falla, se muestra un toast de error.
+- [ ] "Registrar venta" abre el formulario de venta.
 
 ## 2. Categorías (`/categorias`)
 
@@ -151,7 +152,30 @@ Checklist de funciones para probar la app a mano. Cada caso indica qué hacer y 
 - [ ] Recargar (F5) en `/lotes`, `/ventas`, etc. → la página carga sin 404.
 - [ ] Acceso desde otro dispositivo por `http://LuAdministra.local:8080`.
 - [ ] Modo mobile en DevTools → layout se adapta.
+- [ ] En móvil (`<=600px`), todos los modales (altas, ediciones, detalles, confirmaciones y modales de consignaciones) ocupan toda la pantalla.
+- [ ] El encabezado y el botón de cierre del modal permanecen visibles al desplazar el contenido; solo se desplaza el cuerpo.
+- [ ] En modales con contenido largo o formularios, las acciones son alcanzables al hacer scroll y los botones se apilan a ancho completo.
+- [ ] Los modales no generan desbordamiento horizontal; las tablas de detalle, ventas y stock consignado se muestran como tarjetas.
+- [ ] En pantallas con notch o barras del sistema, el encabezado y el final del modal respetan los márgenes seguros.
 - [ ] Toasts de éxito/error aparecen y desaparecen.
 - [ ] Con `--spring.profiles.active=prod` el seeder NO corre.
 - [ ] Eliminar compra/lote/venta/consignación y verificar que el stock queda consistente.
-- [ ] Dos operaciones concurrentes sobre el mismo producto/MP se resuelven sin lost update: una puede fallar con error de conflicto `409` ("Reintentá").
+- [ ] Dos operaciones concurrentes sobre el mismo producto/MP se resuelven sin lost update: una puede fallar con error de conflicto `409` ("Intente nuevamente.").
+- [ ] El sidebar muestra las secciones General, Stock, Operaciones y Configuración, con el arte inferior y el logo centrado.
+- [ ] En tablas con más filas que el alto disponible, el encabezado queda fijo y solo se desplaza el cuerpo; el scroll infinito carga más registros al llegar al final.
+- [ ] En móvil (`<=600px`) las tablas se muestran como tarjetas y no hay scroll interno.
+- [ ] Los filtros integrados en la barra superior de cada tabla se ven alineados al prototipo y conservan su función.
+- [ ] Los botones "Exportar CSV" sin registros muestran el aviso "No hay datos para exportar.".
+- [ ] Al pulsar el nombre o la clave identificadora en cada tabla se abre el detalle de solo lectura de la fila.
+- [ ] En Recetas se visualizan los ingredientes, cantidades y notas sin abrir el formulario de edición; sin receta muestra el aviso correspondiente.
+- [ ] En Ventas el detalle se abre desde la fecha y desde la acción "Ver detalle".
+- [ ] En Dashboard, los nombres de materias primas y productos abren su detalle.
+- [ ] Los modales de detalle se cierran con "Cerrar", la X o Escape y no permiten editar datos.
+- [ ] Las acciones de edición, eliminación y las acciones específicas de cada módulo siguen funcionando igual.
+- [ ] Todas las tablas muestran la columna identificadora con icono, texto principal y subtítulo; al pulsarla se abre el detalle de solo lectura.
+- [ ] En Categorías la categoría padre se ve como subtítulo de la celda principal y en Consignatarios el contacto se ve como subtítulo, sin perder información.
+- [ ] En Ventas la celda principal muestra la fecha y `Venta #id`; la columna "Origen" distingue "Venta directa" de "Rendición" en su propia columna.
+- [ ] En Recetas se muestra la cantidad de ingredientes cuando existe la receta y el pill "Sin receta" cuando no existe.
+- [ ] En Lotes el vencimiento vencido muestra la etiqueta "Vencido" y los lotes sin vencimiento se indican como "Imperecedero".
+- [ ] En móvil las celdas enriquecidas se ven dentro de las tarjetas sin desbordamiento horizontal y conservan la apertura del detalle.
+- [ ] La columna ID de todas las tablas se muestra en negrita, también en móvil.

@@ -5,7 +5,7 @@ import Loading from '../components/ui/Loading';
 import styles from './Consignaciones.module.css';
 
 export default function StockConsignadoModal({ consignacion, onClose }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['consignaciones', 'stock-consignado', consignacion?.consignatarioId],
     queryFn: () => api.get(`/consignaciones/stock-consignado?consignatarioId=${consignacion.consignatarioId}`),
     enabled: !!consignacion,
@@ -15,7 +15,9 @@ export default function StockConsignadoModal({ consignacion, onClose }) {
 
   return (
     <Modal isOpen={!!consignacion} onClose={onClose} title="Stock en consignación">
-      {loading ? <Loading /> : (
+      {loading ? <Loading /> : isError ? (
+        <p className={styles.inlineError}>No se pudo cargar el stock en consignación: {error.message}</p>
+      ) : (
         data && data.length > 0 ? (
           <table className={styles.stockTable}>
             <thead>
@@ -29,16 +31,16 @@ export default function StockConsignadoModal({ consignacion, onClose }) {
             <tbody>
               {data.map((s, i) => (
                 <tr key={i}>
-                  <td>{s.productoNombre}</td>
-                  <td>{s.cantidadConsignada}</td>
-                  <td>{s.cantidadRendida}</td>
-                  <td className={styles.stockPendiente}>{s.cantidadPendiente}</td>
+                  <td data-label="Producto">{s.productoNombre}</td>
+                  <td data-label="Consignado">{s.cantidadConsignada}</td>
+                  <td data-label="Rendido">{s.cantidadRendida}</td>
+                  <td data-label="Pendiente" className={styles.stockPendiente}>{s.cantidadPendiente}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <p>No hay productos en consignación con esta consignataria.</p>
+          <p>No hay productos en consignación para esta consignataria.</p>
         )
       )}
     </Modal>

@@ -1,21 +1,26 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.35);
+  background: var(--color-overlay-strong);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: var(--spacing-md);
   z-index: 100;
 }
 
 .modal {
+  display: flex;
+  flex-direction: column;
   background: var(--color-surface);
-  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
   width: 90%;
-  max-width: 52rem;
-  max-height: 85vh;
-  overflow-y: auto;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.15);
+  max-width: 56rem;
+  max-height: 88vh;
+  overflow: hidden;
+  box-shadow: var(--shadow-modal);
 }
 
 .modal:focus {
@@ -26,18 +31,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--spacing-lg);
+  gap: var(--spacing-md);
+  flex: none;
+  padding: var(--spacing-lg) var(--spacing-xl);
   border-bottom: 1px solid var(--color-border);
 }
 
 .title {
-  font-size: 1.8rem;
+  font-family: var(--font-display);
+  font-size: 2.4rem;
   font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .close {
-  background: none;
+  background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
   font-size: 2.4rem;
   line-height: 1;
   color: var(--color-text-secondary);
@@ -51,26 +62,66 @@
 
 .close:hover {
   color: var(--color-text);
+  background: var(--color-surface-2);
 }
 
 .body {
-  padding: var(--spacing-lg);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--spacing-xl);
 }
 
-@media (max-width: 480px) {
+.description {
+  margin-bottom: var(--spacing-lg);
+  font-size: 1.4rem;
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: 100vh;
     height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border: none;
     border-radius: 0;
+    box-shadow: none;
   }
 
   .header {
-    padding: var(--spacing-md);
+    padding: calc(var(--spacing-md) + env(safe-area-inset-top)) var(--spacing-lg) var(--spacing-md);
+  }
+
+  .title {
+    min-width: 0;
+    font-size: 2rem;
+  }
+
+  .close {
+    flex: none;
   }
 
   .body {
-    padding: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg) calc(var(--spacing-xl) + env(safe-area-inset-bottom));
+  }
+
+  .actions > * {
+    flex: 1;
   }
 }

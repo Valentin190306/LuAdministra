@@ -3,13 +3,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { api } from '../api/client';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
-import Table from '../components/ui/Table';
+import { useOpenCreateFromQuery } from '../hooks/useOpenCreateFromQuery';
+import Table, { EntityCell } from '../components/ui/Table';
 import Button from '../components/ui/Button';
 import ActionMenu from '../components/ui/ActionMenu';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import FormField from '../components/ui/FormField';
 import Loading from '../components/ui/Loading';
+import Badge from '../components/ui/Badge';
+import Icon from '../components/ui/Icon';
+import PageHeader from '../components/ui/PageHeader';
 import { downloadCSV } from '../utils/csv';
 import { todayStr, monthAgo } from '../utils/dates';
 import { useNotify } from '../context/NotificationContext';
@@ -92,6 +96,8 @@ export default function Ventas() {
     setModalOpen(true);
   }, [reset, clearErrors]);
 
+  useOpenCreateFromQuery(openCreate);
+
   const addLinea = useCallback(() => {
     append({ productoId: '', cantidad: '' });
     clearErrors('lineas');
@@ -103,9 +109,18 @@ export default function Ventas() {
   }, [remove, clearErrors]);
 
   const onSubmit = async (values) => {
-    const valid = (values.lineas ?? []).filter((l) => l.productoId && l.cantidad);
+    const lineas = values.lineas ?? [];
+    const incompletas = lineas.some((l) =>
+      (l.productoId && !(Number(l.cantidad) > 0))
+      || (!l.productoId && Number(l.cantidad) > 0)
+    );
+    if (incompletas) {
+      setError('lineas', { type: 'manual', message: 'Complete producto y una cantidad mayor a 0 en cada línea.' });
+      return;
+    }
+    const valid = lineas.filter((l) => l.productoId && Number(l.cantidad) > 0);
     if (valid.length === 0) {
-      setError('lineas', { type: 'manual', message: 'Agregue al menos un producto con cantidad' });
+      setError('lineas', { type: 'manual', message: 'Agregue al menos un producto con cantidad mayor a 0.' });
       return;
     }
     clearErrors('lineas');
@@ -133,16 +148,38 @@ export default function Ventas() {
   };
 
   const columns = useMemo(() => [
-    { key: 'id', label: 'ID' },
-    { key: 'fecha', label: 'Fecha' },
+    {
+      key: 'fecha',
+      label: 'Fecha',
+      render: (r) => (
+        <EntityCell
+          icon="receipt"
+          name={r.fecha}
+          subtitle={`Venta #${r.id}`}
+          onClick={() => setDetailVenta(r)}
+          ariaLabel={`Ver detalle de la venta #${r.id} del ${r.fecha}`}
+        />
+      ),
+    },
+    {
+      key: 'origen',
+      label: 'Origen',
+      render: (r) => (
+        r.deRendicion
+          ? <Badge tone="violet">Rendición</Badge>
+          : <Badge tone="neutral">Venta directa</Badge>
+      ),
+    },
     {
       key: 'cantidadDeProductos',
-      label: 'Cant. Productos',
+      label: 'Productos',
+      align: 'right',
       render: (r) => `${r.lineas.length} u`,
     },
     {
       key: 'total',
       label: 'Total',
+      align: 'right',
       render: (r) => `$${Number(r.total).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
     },
     {
@@ -157,15 +194,71 @@ export default function Ventas() {
     },
   ], []);
 
+  const toolbar = (
+      <div className={styles.filters} role="search" aria-label="Filtrar y ordenar ventas">
+        <label className={styles.filterLabel}>
+          <input type="checkbox" checked={usarPeriodo} onChange={(e) => setUsarPeriodo(e.target.checked)} />
+          Filtrar por período
+        </label>
+        {usarPeriodo && (
+          <>
+            <label className={styles.filterLabel}>
+              Desde
+              <input
+                type="date"
+                value={desde}
+                onChange={(e) => setDesde(e.target.value)}
+                className={styles.filterSelect}
+                aria-label="Fecha desde"
+              />
+            </label>
+            <label className={styles.filterLabel}>
+              Hasta
+              <input
+                type="date"
+                value={hasta}
+                onChange={(e) => setHasta(e.target.value)}
+                className={styles.filterSelect}
+                aria-label="Fecha hasta"
+              />
+            </label>
+          </>
+        )}
+        {!usarPeriodo && (
+          <>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className={styles.filterSelect}
+              aria-label="Ordenar ventas"
+            >
+              <option value="fecha">Ordenar por fecha</option>
+              <option value="cantidadDeProductos">Ordenar por cantidad de productos</option>
+              <option value="total">Ordenar por total</option>
+            </select>
+            <Button
+              variant="ghost"
+              onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
+              aria-label={`Dirección de orden: ${sortDir === 'asc' ? 'ascendente' : 'descendente'}`}
+            >
+              {sortDir === 'asc' ? 'Ascendente' : 'Descendente'}
+            </Button>
+          </>
+        )}
+      </div>
+  );
+
   if (loading && !data) return <Loading />;
-  if (error && !data) return <p className={styles.errorMsg}>Error al cargar: {error.message}</p>;
+  if (error && !data) return <p className={styles.errorMsg}>No se pudieron cargar las ventas: {error.message}</p>;
 
   return (
     <div>
-      <div className={styles.header}>
-        <h1 className={styles.pageTitle}>Ventas</h1>
-        <div className={styles.headerActions}>
-          <Button variant="ghost" onClick={() => downloadCSV(data?.map((v) => ({
+      <PageHeader
+        title="Ventas"
+        description="Registro y consulta de ventas. Al registrar una venta se descuenta automáticamente el stock de cada producto."
+      >
+        <Button variant="ghost" onClick={() => {
+          const exported = downloadCSV(data?.map((v) => ({
             id: v.id,
             fecha: v.fecha,
             cantidadDeProductos: v.lineas.length,
@@ -175,60 +268,35 @@ export default function Ventas() {
           })) ?? [], [
             { key: 'id', label: 'ID' },
             { key: 'fecha', label: 'Fecha' },
-            { key: 'cantidadDeProductos', label: 'Cant. Productos' },
+            { key: 'cantidadDeProductos', label: 'Productos' },
             { key: 'total', label: 'Total' },
-            { key: 'lineasIds', label: 'IDs Líneas' },
+            { key: 'lineasIds', label: 'IDs de líneas' },
             { key: 'productos', label: 'Productos' },
-          ], 'ventas.csv')}>Exportar CSV</Button>
-          <Button onClick={openCreate}>Registrar Venta</Button>
-        </div>
-      </div>
+          ], 'ventas.csv');
+          if (!exported) notify('No hay datos para exportar.', 'warning');
+        }}>
+          <Icon name="download" size={16} />
+          Exportar CSV
+        </Button>
+        <Button onClick={openCreate}>
+          <Icon name="plus" size={16} />
+          Registrar venta
+        </Button>
+      </PageHeader>
 
-      <p className={styles.hint}>Al registrar una venta se descuenta automáticamente el stock de cada producto.</p>
-
-      <div className={styles.filters}>
-        <label className={styles.filterLabel}>
-          <input type="checkbox" checked={usarPeriodo} onChange={(e) => setUsarPeriodo(e.target.checked)} />
-          Filtrar por período
-        </label>
-        {usarPeriodo && (
-          <>
-            <label className={styles.filterLabel}>
-              Desde:
-              <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={styles.filterSelect} />
-            </label>
-            <label className={styles.filterLabel}>
-              Hasta:
-              <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={styles.filterSelect} />
-            </label>
-          </>
-        )}
-        {!usarPeriodo && (
-          <>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="fecha">Ordenar por fecha</option>
-              <option value="cantidadDeProductos">Ordenar por cant. productos</option>
-              <option value="total">Ordenar por total</option>
-            </select>
-            <Button variant="ghost" onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}>
-              {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
-            </Button>
-          </>
-        )}
-      </div>
-
-      {error && <p className={styles.errorMsg}>Error: {error.message}</p>}
+      {error && <p className={styles.errorMsg}>No se pudieron actualizar las ventas: {error.message}</p>}
 
       <Table
+        toolbar={toolbar}
         columns={columns}
         data={data ?? []}
         sentinelRef={sentinelRef}
         emptyMessage="No hay ventas registradas."
       />
 
-      {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
+      {loading && hasMore && <p className={styles.loadingMore}>Cargando más resultados…</p>}
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Registrar Venta">
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Registrar venta">
         <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
           <FormField label="Fecha" error={errors.fecha?.message}>
             <input type="date" {...register('fecha', { required: 'Requerido' })} />
@@ -240,12 +308,12 @@ export default function Ventas() {
               const cantidadReg = register(`lineas.${i}.cantidad`);
               return (
                 <div key={field.id} className={styles.lineaRow}>
-                  <FormField label={i === 0 ? 'Producto Terminado' : undefined}>
+                  <FormField label={i === 0 ? 'Producto terminado' : undefined}>
                     <select
                       {...productoReg}
                       onChange={(e) => { productoReg.onChange(e); clearErrors('lineas'); }}
                     >
-                      <option value="">Seleccionar...</option>
+                      <option value="">Seleccionar…</option>
                       {ptList?.map((pt) => (
                         <option key={pt.id} value={pt.id}>{pt.nombre} (stock en depósito: {pt.stockEnDeposito} u)</option>
                       ))}
@@ -261,7 +329,7 @@ export default function Ventas() {
                         onChange={(e) => { cantidadReg.onChange(e); clearErrors('lineas'); }}
                       />
                       {fields.length > 1 && (
-                        <button type="button" className={styles.removeBtn} onClick={() => removeLinea(i)} aria-label="Eliminar">&times;</button>
+                        <button type="button" className={styles.removeBtn} onClick={() => removeLinea(i)} aria-label="Quitar producto de la venta">&times;</button>
                       )}
                     </div>
                   </FormField>
@@ -271,14 +339,16 @@ export default function Ventas() {
           </div>
 
           {(errors.lineas?.root?.message ?? errors.lineas?.message) && (
-            <p className={styles.errorMsg}>{errors.lineas?.root?.message ?? errors.lineas?.message}</p>
+            <p className={styles.inlineError}>{errors.lineas?.root?.message ?? errors.lineas?.message}</p>
           )}
 
-          <Button variant="ghost" type="button" onClick={addLinea}>+ Agregar producto</Button>
+          <div>
+            <Button variant="ghost" type="button" onClick={addLinea}>Agregar producto</Button>
+          </div>
 
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Registrar venta'}</Button>
           </div>
         </form>
       </Modal>
@@ -288,26 +358,26 @@ export default function Ventas() {
           <table className={styles.detailTable}>
             <thead>
               <tr>
-                <th>Producto Terminado</th>
-                <th>Cant.</th>
-                <th>P.U.</th>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>Precio unitario</th>
                 <th>Subtotal</th>
               </tr>
             </thead>
             <tbody>
               {detailVenta?.lineas.map((l) => (
                 <tr key={l.id}>
-                  <td>{l.productoNombre}</td>
-                  <td>{l.cantidad} u</td>
-                  <td>${Number(l.precioUnitario).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
-                  <td>${(l.cantidad * l.precioUnitario).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
+                  <td data-label="Producto">{l.productoNombre}</td>
+                  <td data-label="Cantidad">{l.cantidad} u</td>
+                  <td data-label="Precio unitario">${Number(l.precioUnitario).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
+                  <td data-label="Subtotal">${(l.cantidad * l.precioUnitario).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className={styles.detailTotal}>Total: ${Number(detailVenta?.total ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
           {detailVenta?.deRendicion && (
-            <p className={styles.errorMsg}>Esta venta se originó en una rendición de consignación y no puede eliminarse.</p>
+            <p className={styles.detailNotice}>Esta venta se originó en una rendición de consignación y no puede eliminarse.</p>
           )}
           <div className={styles.formActions}>
             {!detailVenta?.deRendicion && (
@@ -325,8 +395,9 @@ export default function Ventas() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Eliminar Venta"
-        message={`¿Eliminar la venta del ${deleteTarget?.fecha}? Se revertirá el stock de todos los productos incluidos.`}
+        title="Eliminar venta"
+        message={`Se eliminará la venta del ${deleteTarget?.fecha} y se revertirá el stock de todos los productos incluidos.`}
+        confirmLabel="Eliminar venta"
       />
     </div>
   );

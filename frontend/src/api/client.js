@@ -12,7 +12,9 @@ async function request(path, options = {}) {
       const parsed = JSON.parse(raw);
       if (parsed?.mensaje) mensaje = parsed.mensaje;
     } catch { /* no es JSON, usamos texto crudo */ }
-    throw new Error(mensaje);
+    const error = new Error(mensaje);
+    error.status = res.status;
+    throw error;
   }
   const text = await res.text();
   return text ? JSON.parse(text) : null;

@@ -1,64 +1,69 @@
 import { NavLink } from 'react-router-dom';
+import Icon from './ui/Icon';
 import styles from './Sidebar.module.css';
 
 const sections = [
   {
-    label: null,
+    label: 'General',
     links: [
-      { to: '/dashboard', label: 'Inicio', icon: '📊' },
+      { to: '/dashboard', label: 'Resumen', icon: 'dashboard' },
     ],
   },
   {
     label: 'Stock',
     links: [
-      { to: '/materias-primas', label: 'Materias Primas', icon: '🧪' },
-      { to: '/productos', label: 'Productos', icon: '📦' },
+      { to: '/materias-primas', label: 'Materias Primas', icon: 'leaf' },
+      { to: '/productos', label: 'Productos', icon: 'box' },
     ],
   },
   {
     label: 'Operaciones',
     links: [
-      { to: '/compras', label: 'Compras', icon: '🛒' },
-      { to: '/recetas', label: 'Recetas', icon: '📝' },
-      { to: '/lotes', label: 'Lotes', icon: '⚙️' },
-      { to: '/ventas', label: 'Ventas', icon: '💰' },
-      { to: '/consignaciones', label: 'Consignaciones', icon: '📤' },
+      { to: '/compras', label: 'Compras', icon: 'cart' },
+      { to: '/recetas', label: 'Recetas', icon: 'book' },
+      { to: '/lotes', label: 'Lotes', icon: 'layers' },
+      { to: '/ventas', label: 'Ventas', icon: 'receipt' },
+      { to: '/consignaciones', label: 'Consignaciones', icon: 'truck' },
     ],
   },
   {
     label: 'Configuración',
     links: [
-      { to: '/categorias', label: 'Categorías', icon: '📁' },
-      { to: '/consignatarios', label: 'Consignatarios', icon: '👤' },
+      { to: '/categorias', label: 'Categorías', icon: 'folder' },
+      { to: '/consignatarios', label: 'Consignatarios', icon: 'user' },
     ],
   },
 ];
 
 export default function Sidebar({ onNavigate }) {
   return (
-    <nav className={styles.sidebar}>
-      <div className={styles.logo}>
-        <img src="/logo.png" alt="Casa Del Sol" className={styles.logoImg} />
+    <aside className={styles.sidebar}>
+      <div className={styles.art} aria-hidden="true" />
+
+      <div className={styles.brand}>
+        <img src="/logo.png" alt="Casa del Sol" className={styles.logoImg} />
+        <div className={styles.brandSub}>Gestión de inventario</div>
       </div>
-      {sections.map((section, i) => (
-        <div key={i} className={styles.section}>
-          {section.label && (
-            <span className={styles.sectionLabel}>{section.label}</span>
-          )}
-          {section.links.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end={l.to === '/dashboard'}
-              className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-              onClick={onNavigate}
-            >
-              <span className={styles.linkIcon}>{l.icon}</span>
-              {l.label}
-            </NavLink>
-          ))}
-        </div>
-      ))}
-    </nav>
+
+      <nav className={styles.nav} aria-label="Principal">
+        {sections.map((section) => (
+          <div key={section.label} className={styles.section}>
+            <div className={styles.navLabel}>{section.label}</div>
+            {section.links.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                end={l.to === '/dashboard'}
+                className={({ isActive }) => `${styles.navLink} ${isActive ? styles.active : ''}`}
+                onClick={onNavigate}
+              >
+                <Icon name={l.icon} size={17} className={styles.navIcon} />
+                {l.label}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </aside>
   );
 }

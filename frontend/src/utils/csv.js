@@ -7,8 +7,7 @@ function escape(val) {
 
 export function downloadCSV(data, columns, filename) {
   if (!data || data.length === 0) {
-    console.warn('No data to export');
-    return;
+    return false;
   }
 
   const headers = columns.map((c) => c.label).join(',');
@@ -29,4 +28,5 @@ export function downloadCSV(data, columns, filename) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return true;
 }

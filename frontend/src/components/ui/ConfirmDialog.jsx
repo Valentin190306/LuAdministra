@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import Button from './Button';
 import styles from './Modal.module.css';
@@ -11,31 +12,44 @@ export default function ConfirmDialog({
   confirmLabel = 'Eliminar',
   variant = 'danger',
 }) {
+  const [pending, setPending] = useState(false);
+
+  async function handleConfirm() {
+    if (pending) return;
+    setPending(true);
+    try {
+      await onConfirm?.();
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <AlertDialog.Root open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <AlertDialog.Root open={isOpen} onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={styles.overlay}>
           <AlertDialog.Content className={styles.modal}>
             <div className={styles.header}>
-              <AlertDialog.Title className={styles.title}>{title ?? 'Confirmar'}</AlertDialog.Title>
+              <AlertDialog.Title className={styles.title}>{title ?? 'Confirmar acción'}</AlertDialog.Title>
             </div>
             <div className={styles.body}>
-              <AlertDialog.Description style={{ marginBottom: 'var(--spacing-lg)', fontSize: '1.4rem' }}>
+              <AlertDialog.Description className={styles.description}>
                 {message}
               </AlertDialog.Description>
-              <div style={{ display: 'flex', gap: 'var(--spacing-sm)', justifyContent: 'flex-end' }}>
+              <div className={styles.actions}>
                 <AlertDialog.Cancel asChild>
-                  <Button variant="ghost">Cancelar</Button>
+                  <Button variant="ghost" disabled={pending}>Cancelar</Button>
                 </AlertDialog.Cancel>
                 <AlertDialog.Action asChild>
                   <Button
                     variant={variant}
+                    disabled={pending}
                     onClick={(e) => {
                       e.preventDefault();
-                      onConfirm?.();
+                      handleConfirm();
                     }}
                   >
-                    {confirmLabel}
+                    {pending ? 'Procesando…' : confirmLabel}
                   </Button>
                 </AlertDialog.Action>
               </div>

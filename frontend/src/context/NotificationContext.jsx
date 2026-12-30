@@ -23,16 +23,18 @@ export function NotificationProvider({ children }) {
   const notify = useCallback((err, type) => {
     let mensaje = typeof err === 'string' ? err : 'Error inesperado';
     let effectiveType = type || 'error';
-    try {
-      if (typeof err === 'object' && err?.message) {
-        const parsed = JSON.parse(err.message);
-        mensaje = parsed.mensaje || parsed.message || err.message;
-        effectiveType = type || (parsed.tipo === 'VALIDACION' ? 'warning' : 'error');
-      } else if (typeof err === 'object' && err?.message) {
-        mensaje = err.message;
+    if (err && typeof err === 'object' && typeof err.message === 'string') {
+      const raw = err.message;
+      mensaje = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          mensaje = parsed.mensaje || parsed.message || raw;
+          effectiveType = type || (parsed.tipo === 'VALIDACION' ? 'warning' : 'error');
+        }
+      } catch {
+        // El mensaje no es JSON: se conserva el texto original.
       }
-    } catch {
-      mensaje = typeof err === 'object' && err?.message ? err.message : String(err);
     }
     addToast(mensaje, effectiveType);
   }, [addToast]);

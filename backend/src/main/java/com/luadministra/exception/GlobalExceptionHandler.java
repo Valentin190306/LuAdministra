@@ -33,7 +33,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({ConcurrencyFailureException.class, jakarta.persistence.OptimisticLockException.class})
     public ResponseEntity<@NonNull ErrorResponse> handleConflictoConcurrencia(Exception e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ErrorResponse("La operación entró en conflicto con otra operación concurrente. Reintentá.",
+                .body(new ErrorResponse("La operación entró en conflicto con otra operación concurrente. Intente nuevamente.",
                         "CONFLICTO_CONCURRENCIA", 409));
     }
 

@@ -4,13 +4,17 @@ import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { useNotify } from '../context/NotificationContext';
-import Table from '../components/ui/Table';
+import Table, { ProductCell, StockCell } from '../components/ui/Table';
 import Button from '../components/ui/Button';
 import ActionMenu from '../components/ui/ActionMenu';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import FormField from '../components/ui/FormField';
 import Loading from '../components/ui/Loading';
+import Icon from '../components/ui/Icon';
+import Badge from '../components/ui/Badge';
+import PageHeader from '../components/ui/PageHeader';
+import DetailModal, { DetailActions, DetailItem, DetailList } from '../components/ui/DetailModal';
 import { downloadCSV } from '../utils/csv';
 import styles from './Productos.module.css';
 
@@ -24,6 +28,13 @@ function validateNonNegative(value) {
 function validatePositive(value) {
   if (value === '' || value == null) return true;
   return Number(value) > 0 || 'Debe ser mayor a 0';
+}
+
+function stockStatus(stock, minimo) {
+  if (Number(stock) <= 0) return { label: 'Sin stock', tone: 'out' };
+  if (minimo != null && Number(stock) < Number(minimo)) return { label: 'Stock bajo', tone: 'low' };
+  if (minimo == null) return { label: 'Sin mínimo', tone: 'neutral' };
+  return { label: 'Disponible', tone: 'ok' };
 }
 
 export default function Productos() {
@@ -59,6 +70,7 @@ export default function Productos() {
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [lotesModal, setLotesModal] = useState(null);
+  const [detail, setDetail] = useState(null);
 
   const {
     register,
@@ -67,7 +79,7 @@ export default function Productos() {
     formState: { errors, isSubmitting },
   } = useForm({ defaultValues: emptyForm });
 
-  const { data: lotesData, isLoading: loadingLotes } = useQuery({
+  const { data: lotesData, isLoading: loadingLotes, isError: lotesError, error: lotesErrorObj } = useQuery({
     queryKey: ['lotes', 'por-producto', lotesModal?.id],
     queryFn: () => api.get(`/lotes/por-producto?productoId=${lotesModal.id}`),
     enabled: !!lotesModal,
@@ -148,27 +160,55 @@ export default function Productos() {
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
-    { key: 'nombre', label: 'Nombre' },
+    {
+      key: 'nombre',
+      label: 'Producto',
+      render: (r) => (
+        <ProductCell
+          name={r.nombre}
+          subtitle={r.categoriaNombre}
+          onClick={() => setDetail(r)}
+        />
+      ),
+    },
     {
       key: 'precioVenta',
-      label: 'Precio de Venta',
+      label: 'Precio',
+      align: 'right',
       render: (r) => `$${r.precioVenta.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
     },
     {
       key: 'stockEnDeposito',
-      label: 'En Depósito',
+      label: 'En depósito',
+      align: 'right',
       render: (row) => (
-        <span className={row.stockMinimo != null && row.stockEnDeposito < row.stockMinimo ? styles.lowStock : undefined}>
-          {row.stockEnDeposito}
-        </span>
+        <StockCell
+          value={row.stockEnDeposito}
+          min={row.stockMinimo}
+          display={`${row.stockEnDeposito} u`}
+        />
       ),
     },
     {
       key: 'stockConsignado',
       label: 'Consignado',
-      render: (r) => r.stockConsignado ?? 0,
+      align: 'right',
+      render: (r) => `${r.stockConsignado ?? 0} u`,
     },
-    { key: 'stockMinimo', label: 'Stock Mínimo', render: (r) => r.stockMinimo ?? '—' },
+    {
+      key: 'stockMinimo',
+      label: 'Mínimo',
+      align: 'right',
+      render: (r) => (r.stockMinimo != null ? `${r.stockMinimo} u` : '—'),
+    },
+    {
+      key: 'estado',
+      label: 'Estado',
+      render: (r) => {
+        const status = stockStatus(r.stockEnDeposito, r.stockMinimo);
+        return <Badge tone={status.tone}>{status.label}</Badge>;
+      },
+    },
     {
       key: 'acciones',
       label: '',
@@ -182,8 +222,49 @@ export default function Productos() {
     },
   ], [openEdit, openLotes]);
 
+  const toolbar = (
+      <div className={styles.filters} role="search" aria-label="Buscar y filtrar productos">
+        <input
+          type="search"
+          placeholder="Buscar por nombre…"
+          aria-label="Buscar productos por nombre"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          className={styles.searchInput}
+        />
+        <select
+          value={filtroCategoria}
+          onChange={(e) => setFiltroCategoria(e.target.value)}
+          aria-label="Filtrar por categoría"
+          className={styles.filterSelect}
+        >
+          <option value="">Todas las categorías</option>
+          {categorias?.map((c) => (
+            <option key={c.id} value={c.id}>{c.nombre}</option>
+          ))}
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          aria-label="Ordenar productos"
+          className={styles.filterSelect}
+        >
+          <option value="nombre">Ordenar por nombre</option>
+          <option value="precioVenta">Ordenar por precio</option>
+          <option value="stockEnDeposito">Ordenar por stock en depósito</option>
+        </select>
+        <Button
+          variant="ghost"
+          onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
+          aria-label={`Dirección de orden: ${sortDir === 'asc' ? 'ascendente' : 'descendente'}`}
+        >
+          {sortDir === 'asc' ? 'Ascendente' : 'Descendente'}
+        </Button>
+      </div>
+  );
+
   if (loading && !data) return <Loading />;
-  if (error && !data) return <p className={styles.errorMsg}>Error al cargar: {error.message}</p>;
+  if (error && !data) return <p className={styles.errorMsg}>No se pudieron cargar los productos: {error.message}</p>;
 
   const handleExport = async () => {
     try {
@@ -193,7 +274,7 @@ export default function Productos() {
       params.set('sortBy', sortBy);
       params.set('sortDir', sortDir);
       const full = await api.get(`/productos?${params}`);
-      downloadCSV(full, [
+      const exported = downloadCSV(full, [
         { key: 'nombre', label: 'Nombre' },
         { key: 'categoriaNombre', label: 'Categoría' },
         { key: 'precioVenta', label: 'Precio de Venta' },
@@ -201,6 +282,7 @@ export default function Productos() {
         { key: 'stockConsignado', label: 'Consignado' },
         { key: 'stockMinimo', label: 'Stock Mínimo' },
       ], 'productos.csv');
+      if (!exported) notify('No hay datos para exportar.', 'warning');
     } catch (err) {
       notify(err, 'error');
     }
@@ -208,50 +290,32 @@ export default function Productos() {
 
   return (
     <div>
-      <div className={styles.header}>
-        <h1 className={styles.pageTitle}>Productos</h1>
-        <div className={styles.headerActions}>
-          <Button variant="ghost" onClick={handleExport}>Exportar CSV</Button>
-          <Button onClick={openCreate}>Nuevo Producto</Button>
-        </div>
-      </div>
-
-      <div className={styles.filters}>
-        <input
-          type="text"
-          placeholder="Buscar por nombre..."
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          className={styles.searchInput}
-        />
-        <select value={filtroCategoria} onChange={(e) => setFiltroCategoria(e.target.value)}>
-          <option value="">Todas las categorías</option>
-          {categorias?.map((c) => (
-            <option key={c.id} value={c.id}>{c.nombre}</option>
-          ))}
-        </select>
-        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-          <option value="nombre">Ordenar por nombre</option>
-          <option value="precioVenta">Ordenar por precio</option>
-          <option value="stockEnDeposito">Ordenar por stock en depósito</option>
-        </select>
-        <Button variant="ghost" onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}>
-          {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
+      <PageHeader
+        title="Productos"
+        description="Administración del catálogo, precios y stock en depósito."
+      >
+        <Button variant="ghost" onClick={handleExport}>
+          <Icon name="download" size={16} />
+          Exportar CSV
         </Button>
-      </div>
+        <Button onClick={openCreate}>
+          <Icon name="plus" size={16} />
+          Nuevo producto
+        </Button>
+      </PageHeader>
 
-      {error && <p className={styles.errorMsg}>Error: {error.message}</p>}
+      {error && <p className={styles.errorMsg}>No se pudieron actualizar los productos: {error.message}</p>}
 
-      <Table columns={columns} data={data ?? []} sentinelRef={sentinelRef} emptyMessage="No hay productos. Creá uno primero." />
+      <Table toolbar={toolbar} columns={columns} data={data ?? []} sentinelRef={sentinelRef} emptyMessage="No hay productos registrados." />
 
-      {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
+      {loading && hasMore && <p className={styles.loadingMore}>Cargando más resultados…</p>}
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Producto' : 'Nuevo Producto'}>
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar producto' : 'Nuevo producto'}>
         <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
-          <FormField label="Nombre / Variante" error={errors.nombre?.message}>
+          <FormField label="Nombre o variante" error={errors.nombre?.message}>
             <input {...register('nombre', { required: 'Requerido' })} autoFocus />
           </FormField>
-          <FormField label="Precio de Venta ($)" error={errors.precioVenta?.message}>
+          <FormField label="Precio de venta ($)" error={errors.precioVenta?.message}>
             <input
               type="number"
               step="any"
@@ -267,16 +331,16 @@ export default function Productos() {
               ))}
             </select>
           </FormField>
-          <FormField label={editing ? 'Stock en Depósito (override manual)' : 'Stock Inicial en Depósito'} error={errors.stockEnDeposito?.message}>
+          <FormField label={editing ? 'Stock en depósito (ajuste manual)' : 'Stock inicial en depósito'} error={errors.stockEnDeposito?.message}>
             <input
               type="number"
               step="any"
               min="0"
               {...register('stockEnDeposito', { validate: validateNonNegative })}
-              placeholder={editing ? 'Dejar vacío para mantener el actual' : 'Dejar vacío para iniciar en 0'}
+              placeholder={editing ? 'Dejar vacío para mantener el stock actual' : 'Dejar vacío para iniciar en 0'}
             />
           </FormField>
-          <FormField label="Stock Mínimo (opcional)" error={errors.stockMinimo?.message}>
+          <FormField label="Stock mínimo (opcional)" error={errors.stockMinimo?.message}>
             <input
               type="number"
               step="any"
@@ -286,22 +350,24 @@ export default function Productos() {
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Guardar producto'}</Button>
           </div>
         </form>
       </Modal>
 
-      <Modal isOpen={!!lotesModal} onClose={() => setLotesModal(null)} title={`Vencimientos - ${lotesModal?.nombre}`}>
-        {loadingLotes ? <Loading /> : (
+      <Modal isOpen={!!lotesModal} onClose={() => setLotesModal(null)} title={`Vencimientos de ${lotesModal?.nombre ?? ''}`}>
+        {loadingLotes ? <Loading /> : lotesError ? (
+          <p className={styles.errorMsg}>No se pudieron cargar los vencimientos: {lotesErrorObj.message}</p>
+        ) : (
           lotesData && lotesData.length > 0 ? (
             <table className={styles.lotesTable}>
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>Fecha Producción</th>
+                  <th>Fecha de producción</th>
                   <th>Cantidad</th>
-                  <th>Días Vigencia</th>
-                  <th>Fecha Vencimiento</th>
+                  <th>Días de vigencia</th>
+                  <th>Fecha de vencimiento</th>
                   <th>Estado</th>
                 </tr>
               </thead>
@@ -311,11 +377,13 @@ export default function Productos() {
                   return (
                     <tr key={l.id} className={vencido ? styles.vencidoRow : undefined}>
                       <td data-label="ID">{l.id}</td>
-                      <td data-label="Fecha Producción">{l.fecha}</td>
+                      <td data-label="Fecha de producción">{l.fecha}</td>
                       <td data-label="Cantidad">{l.cantidadFabricada} u</td>
-                      <td data-label="Días Vigencia">{l.diasVigencia ?? '—'}</td>
-                      <td data-label="Fecha Vencimiento">{l.fechaVencimiento ?? 'Imperecedero'}</td>
-                      <td data-label="Estado">{vencido ? '⚠ Vencido' : '✓ Vigente'}</td>
+                      <td data-label="Días de vigencia">{l.diasVigencia ?? '—'}</td>
+                      <td data-label="Fecha de vencimiento">{l.fechaVencimiento ?? 'Imperecedero'}</td>
+                      <td data-label="Estado">
+                        <Badge tone={vencido ? 'out' : 'ok'}>{vencido ? 'Vencido' : 'Vigente'}</Badge>
+                      </td>
                     </tr>
                   );
                 })}
@@ -327,12 +395,45 @@ export default function Productos() {
         )}
       </Modal>
 
+      <DetailModal
+        isOpen={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail ? detail.nombre : 'Detalle de producto'}
+        subtitle={detail ? `Producto terminado · ID ${detail.id}` : ''}
+      >
+        {detail && (
+          <>
+            <DetailList>
+              <DetailItem label="Categoría">{detail.categoriaNombre ?? 'Sin categoría'}</DetailItem>
+              <DetailItem label="Precio de venta">
+                ${Number(detail.precioVenta).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </DetailItem>
+              <DetailItem label="En depósito">{detail.stockEnDeposito} u</DetailItem>
+              <DetailItem label="Consignado">{detail.stockConsignado ?? 0} u</DetailItem>
+              <DetailItem label="Stock total">{detail.stockTotal ?? ((detail.stockEnDeposito ?? 0) + (detail.stockConsignado ?? 0))} u</DetailItem>
+              <DetailItem label="Stock mínimo">
+                {detail.stockMinimo != null ? `${detail.stockMinimo} u` : 'Sin mínimo'}
+              </DetailItem>
+              <DetailItem label="Estado">
+                <Badge tone={stockStatus(detail.stockEnDeposito, detail.stockMinimo).tone}>
+                  {stockStatus(detail.stockEnDeposito, detail.stockMinimo).label}
+                </Badge>
+              </DetailItem>
+            </DetailList>
+            <DetailActions>
+              <Button variant="ghost" onClick={() => setDetail(null)}>Cerrar</Button>
+            </DetailActions>
+          </>
+        )}
+      </DetailModal>
+
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Eliminar Producto"
-        message={`¿Eliminar "${deleteTarget?.nombre}"? Esta acción no se puede deshacer.`}
+        title="Eliminar producto"
+        message={`Se eliminará "${deleteTarget?.nombre}". Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar producto"
       />
     </div>
   );

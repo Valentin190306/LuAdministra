@@ -40,7 +40,7 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
     mutationFn: (body) => api.post('/consignaciones', body),
     onSuccess: () => {
       onClose();
-      notifySuccess('Consignación creada correctamente');
+      notifySuccess('Consignación registrada correctamente.');
       queryClient.invalidateQueries({ queryKey: ['consignaciones'] });
       queryClient.invalidateQueries({ queryKey: ['productos'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -60,9 +60,18 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
   }, [remove, clearErrors]);
 
   const onSubmit = async (values) => {
-    const valid = (values.productos ?? []).filter((p) => p.productoId && p.cantidad);
+    const productos = values.productos ?? [];
+    const incompletos = productos.some((p) =>
+      (p.productoId && !(Number(p.cantidad) > 0))
+      || (!p.productoId && Number(p.cantidad) > 0)
+    );
+    if (incompletos) {
+      setError('productos', { type: 'manual', message: 'Complete producto y una cantidad mayor a 0 en cada línea.' });
+      return;
+    }
+    const valid = productos.filter((p) => p.productoId && Number(p.cantidad) > 0);
     if (valid.length === 0) {
-      setError('productos', { type: 'manual', message: 'Agregue al menos un producto con cantidad' });
+      setError('productos', { type: 'manual', message: 'Agregue al menos un producto con cantidad mayor a 0.' });
       return;
     }
     clearErrors('productos');
@@ -84,11 +93,11 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
   const productosError = errors.productos?.root?.message ?? errors.productos?.message;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Nueva Consignación">
+    <Modal isOpen={isOpen} onClose={onClose} title="Nueva consignación">
       <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
         <FormField label="Consignataria" error={errors.consignatarioId?.message}>
           <select {...register('consignatarioId', { required: 'Requerido' })}>
-            <option value="">Seleccionar...</option>
+            <option value="">Seleccionar…</option>
             {consignatarios?.map((c) => (
               <option key={c.id} value={c.id}>{c.nombre}</option>
             ))}
@@ -108,7 +117,7 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
                   {...productoReg}
                   onChange={(e) => { productoReg.onChange(e); clearErrors('productos'); }}
                 >
-                  <option value="">Seleccionar...</option>
+                  <option value="">Seleccionar…</option>
                   {productos?.map((pt) => (
                     <option key={pt.id} value={pt.id}>{pt.nombre} (disponible: {pt.stockEnDeposito} u)</option>
                   ))}
@@ -122,17 +131,19 @@ export default function ConsignacionForm({ isOpen, onClose, consignatarios, prod
                   onChange={(e) => { cantidadReg.onChange(e); clearErrors('productos'); }}
                 />
                 {fields.length > 1 && (
-                  <button type="button" className={styles.removeBtn} onClick={() => removeProducto(i)} aria-label="Eliminar">&times;</button>
+                  <button type="button" className={styles.removeBtn} onClick={() => removeProducto(i)} aria-label="Quitar producto">&times;</button>
                 )}
               </div>
             );
           })}
-          {productosError && <p className={styles.errorMsg}>{productosError}</p>}
-          <Button variant="ghost" type="button" onClick={addProducto}>+ Agregar producto</Button>
+          {productosError && <p className={styles.inlineError}>{productosError}</p>}
+          <div>
+            <Button variant="ghost" type="button" onClick={addProducto}>Agregar producto</Button>
+          </div>
         </div>
         <div className={styles.formActions}>
           <Button variant="ghost" type="button" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
+          <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Registrar consignación'}</Button>
         </div>
       </form>
     </Modal>

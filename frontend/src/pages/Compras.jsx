@@ -3,13 +3,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { api } from '../api/client';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
-import Table from '../components/ui/Table';
+import { useOpenCreateFromQuery } from '../hooks/useOpenCreateFromQuery';
+import Table, { EntityCell } from '../components/ui/Table';
 import Button from '../components/ui/Button';
 import ActionMenu from '../components/ui/ActionMenu';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import FormField from '../components/ui/FormField';
 import Loading from '../components/ui/Loading';
+import Icon from '../components/ui/Icon';
+import PageHeader from '../components/ui/PageHeader';
+import DetailModal, { DetailActions, DetailItem, DetailLink, DetailList } from '../components/ui/DetailModal';
 import { downloadCSV } from '../utils/csv';
 import { todayStr } from '../utils/dates';
 import { useNotify } from '../context/NotificationContext';
@@ -17,6 +21,16 @@ import styles from './Compras.module.css';
 
 function createEmptyForm() {
   return { materiaPrimaId: '', fecha: todayStr(), cantidad: '', precio: '', lugar: '', url: '', precioMLReferencia: '' };
+}
+
+function isHttpUrl(value) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export default function Compras() {
@@ -44,6 +58,7 @@ export default function Compras() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [detail, setDetail] = useState(null);
 
   const {
     register,
@@ -84,6 +99,8 @@ export default function Compras() {
     setModalOpen(true);
   }, [reset]);
 
+  useOpenCreateFromQuery(openCreate);
+
   const onSubmit = async (values) => {
     const body = {
       materiaPrimaId: Number(values.materiaPrimaId),
@@ -112,27 +129,44 @@ export default function Compras() {
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
-    { key: 'materiaPrimaNombre', label: 'Materia Prima' },
+    {
+      key: 'materiaPrimaNombre',
+      label: 'Materia prima',
+      render: (r) => (
+        <EntityCell
+          icon="cart"
+          name={r.materiaPrimaNombre}
+          subtitle={`Compra #${r.id}`}
+          onClick={() => setDetail(r)}
+          ariaLabel={`Ver detalle de la compra de ${r.materiaPrimaNombre}`}
+        />
+      ),
+    },
     { key: 'fecha', label: 'Fecha' },
     {
       key: 'cantidad',
       label: 'Cantidad',
+      align: 'right',
       render: (r) => `${r.cantidad}`,
     },
     {
       key: 'precio',
       label: 'Precio',
+      align: 'right',
       render: (r) => `$${r.precio.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
     },
     { key: 'lugar', label: 'Lugar', render: (r) => r.lugar ?? '—' },
     {
       key: 'url',
-      label: 'Link',
-      render: (r) => r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">🔗 Abrir</a> : '—',
+      label: 'Enlace',
+      render: (r) => isHttpUrl(r.url) ? (
+        <a className={styles.linkAction} href={r.url} target="_blank" rel="noopener noreferrer">Abrir enlace</a>
+      ) : '—',
     },
     {
       key: 'precioMLReferencia',
-      label: 'Precio ML Ref.',
+      label: 'Precio ML ref.',
+      align: 'right',
       render: (r) => r.precioMLReferencia != null ? `$${r.precioMLReferencia.toLocaleString('es-AR', { minimumFractionDigits: 2 })}` : '—',
     },
     {
@@ -146,52 +180,76 @@ export default function Compras() {
     },
   ], []);
 
-  if (loading && !data) return <Loading />;
-  if (error && !data) return <p className={styles.errorMsg}>Error al cargar: {error.message}</p>;
-
-  return (
-    <div>
-      <div className={styles.header}>
-        <h1 className={styles.pageTitle}>Compras</h1>
-        <div className={styles.headerActions}>
-          <Button variant="ghost" onClick={() => downloadCSV(data, [
-            { key: 'id', label: 'ID' },
-            { key: 'materiaPrimaNombre', label: 'Materia Prima' },
-            { key: 'fecha', label: 'Fecha' },
-            { key: 'cantidad', label: 'Cantidad' },
-            { key: 'precio', label: 'Precio' },
-            { key: 'lugar', label: 'Lugar' },
-            { key: 'url', label: 'Link' },
-            { key: 'precioMLReferencia', label: 'Precio ML Ref.' },
-          ], 'compras.csv')}>Exportar CSV</Button>
-          <Button onClick={openCreate}>Nueva Compra</Button>
-        </div>
-      </div>
-
-      <div className={styles.filters}>
+  const toolbar = (
+      <div className={styles.filters} role="search" aria-label="Filtrar y ordenar compras">
         <label className={styles.filterLabel}>
-          Filtrar por materia prima:
-          <select value={filterMpId} onChange={(e) => setFilterMpId(e.target.value)} className={styles.filterSelect}>
+          Materia prima
+          <select
+            value={filterMpId}
+            onChange={(e) => setFilterMpId(e.target.value)}
+            className={styles.filterSelect}
+          >
             {mpOptions.map((mp) => (
               <option key={mp.id} value={mp.id}>{mp.nombre}</option>
             ))}
           </select>
         </label>
-        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          className={styles.filterSelect}
+          aria-label="Ordenar compras"
+        >
           <option value="fecha">Ordenar por fecha</option>
           <option value="precio">Ordenar por precio</option>
           <option value="cantidad">Ordenar por cantidad</option>
         </select>
-        <Button variant="ghost" onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}>
-          {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
+        <Button
+          variant="ghost"
+          onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
+          aria-label={`Dirección de orden: ${sortDir === 'asc' ? 'ascendente' : 'descendente'}`}
+        >
+          {sortDir === 'asc' ? 'Ascendente' : 'Descendente'}
         </Button>
       </div>
+  );
 
-      {error && <p className={styles.errorMsg}>Error: {error.message}</p>}
+  if (loading && !data) return <Loading />;
+  if (error && !data) return <p className={styles.errorMsg}>No se pudieron cargar las compras: {error.message}</p>;
 
-      <Table columns={columns} data={data ?? []} sentinelRef={sentinelRef} emptyMessage="No hay compras registradas." />
+  return (
+    <div>
+      <PageHeader
+        title="Compras"
+        description="Registro de compras y evolución de precios de materias primas."
+      >
+        <Button variant="ghost" onClick={() => {
+          const exported = downloadCSV(data, [
+            { key: 'id', label: 'ID' },
+            { key: 'materiaPrimaNombre', label: 'Materia prima' },
+            { key: 'fecha', label: 'Fecha' },
+            { key: 'cantidad', label: 'Cantidad' },
+            { key: 'precio', label: 'Precio' },
+            { key: 'lugar', label: 'Lugar' },
+            { key: 'url', label: 'Enlace' },
+            { key: 'precioMLReferencia', label: 'Precio ML de referencia' },
+          ], 'compras.csv');
+          if (!exported) notify('No hay datos para exportar.', 'warning');
+        }}>
+          <Icon name="download" size={16} />
+          Exportar CSV
+        </Button>
+        <Button onClick={openCreate}>
+          <Icon name="plus" size={16} />
+          Registrar compra
+        </Button>
+      </PageHeader>
 
-      {loading && hasMore && <p className={styles.loadingMore}>Cargando más...</p>}
+      {error && <p className={styles.errorMsg}>No se pudieron actualizar las compras: {error.message}</p>}
+
+      <Table toolbar={toolbar} columns={columns} data={data ?? []} sentinelRef={sentinelRef} emptyMessage="No hay compras registradas." />
+
+      {loading && hasMore && <p className={styles.loadingMore}>Cargando más resultados…</p>}
 
       {filterMpId && data && data.length > 0 && (
         <section className={styles.priceHistory}>
@@ -208,11 +266,11 @@ export default function Compras() {
         </section>
       )}
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Nueva Compra">
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Registrar compra">
         <form onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
-          <FormField label="Materia Prima" error={errors.materiaPrimaId?.message}>
+          <FormField label="Materia prima" error={errors.materiaPrimaId?.message}>
             <select {...register('materiaPrimaId', { required: 'Requerido' })}>
-              <option value="">Seleccionar...</option>
+              <option value="">Seleccionar…</option>
               {materiasPrimas?.map((mp) => (
                 <option key={mp.id} value={mp.id}>{mp.nombre}</option>
               ))}
@@ -229,28 +287,71 @@ export default function Compras() {
               <input type="number" step="any" min="0" {...register('precio', { required: 'Requerido' })} />
             </FormField>
           </div>
-          <FormField label="Lugar / Proveedor (opcional)">
-            <input {...register('lugar')} placeholder="ej. Mercado Central" />
+          <FormField label="Lugar o proveedor (opcional)">
+            <input {...register('lugar')} placeholder="Ej.: Mercado Central" />
           </FormField>
-          <FormField label="Link a la página del producto (opcional)">
-            <input type="url" {...register('url')} placeholder="https://ejemplo.com/producto" />
+          <FormField label="Enlace al producto (opcional)" error={errors.url?.message}>
+            <input
+              type="url"
+              {...register('url', {
+                validate: (value) => !value?.trim() || isHttpUrl(value.trim()) || 'Ingrese una URL válida con http o https.',
+              })}
+              placeholder="https://ejemplo.com/producto"
+            />
           </FormField>
-          <FormField label="Precio ML de referencia ($) (opcional)">
-            <input type="number" step="any" min="0" {...register('precioMLReferencia')} placeholder="ej. 19949" />
+          <FormField label="Precio de Mercado Libre de referencia ($) (opcional)">
+            <input type="number" step="any" min="0" {...register('precioMLReferencia')} placeholder="Ej.: 19949" />
           </FormField>
           <div className={styles.formActions}>
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
+            <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Registrar compra'}</Button>
           </div>
         </form>
       </Modal>
+
+      <DetailModal
+        isOpen={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail ? detail.materiaPrimaNombre : 'Detalle de compra'}
+        subtitle={detail ? `Compra #${detail.id}` : ''}
+      >
+        {detail && (
+          <>
+            <DetailList>
+              <DetailItem label="Fecha">{detail.fecha}</DetailItem>
+              <DetailItem label="Cantidad">{detail.cantidad}</DetailItem>
+              <DetailItem label="Precio unitario">
+                ${Number(detail.precio).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </DetailItem>
+              <DetailItem label="Total">
+                ${(Number(detail.cantidad) * Number(detail.precio)).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </DetailItem>
+              <DetailItem label="Lugar o proveedor">{detail.lugar ?? 'Sin registrar'}</DetailItem>
+              <DetailItem label="Precio ML de referencia">
+                {detail.precioMLReferencia != null
+                  ? `$${Number(detail.precioMLReferencia).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
+                  : 'No informado'}
+              </DetailItem>
+              <DetailItem label="Enlace al producto" wide>
+                {isHttpUrl(detail.url)
+                  ? <DetailLink href={detail.url}>Abrir enlace</DetailLink>
+                  : 'Sin enlace'}
+              </DetailItem>
+            </DetailList>
+            <DetailActions>
+              <Button variant="ghost" onClick={() => setDetail(null)}>Cerrar</Button>
+            </DetailActions>
+          </>
+        )}
+      </DetailModal>
 
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Eliminar Compra"
-        message={`¿Eliminar la compra de "${deleteTarget?.materiaPrimaNombre}" del ${deleteTarget?.fecha}? Se revertirá el stock de la materia prima.`}
+        title="Eliminar compra"
+        message={`Se eliminará la compra de "${deleteTarget?.materiaPrimaNombre}" del ${deleteTarget?.fecha} y se revertirá el stock de la materia prima.`}
+        confirmLabel="Eliminar compra"
       />
     </div>
   );
